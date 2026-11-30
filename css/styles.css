@@ -1042,6 +1042,8 @@ mark{background:color-mix(in srgb,var(--gold-bright) 35%,transparent);color:inhe
 .modal-actions.two > [hidden] + .btn,.modal-actions.two > .btn:only-child{grid-column:1/-1}
 
 .lang-list{display:grid;gap:6px}
+/* 3.0.6: "How did you hear about SalaamStreet?" (js/heard.js) */
+.heard-list{display:flex;flex-wrap:wrap;gap:8px;margin-block-start:12px}
 .lang-opt{display:flex;align-items:center;gap:10px;min-block-size:52px;padding:10px 14px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:600;font-size:1rem;text-align:start}
 .lang-opt:hover{border-color:var(--primary)}
 .lang-opt > span:first-child{flex:1}
@@ -2030,6 +2032,10 @@ html[data-theme="dark"] .msa-flag-note{color:#fcd34d}
 .lab-chat h2,.lab-status h2,.lab-settings h2{font-size:1.05rem;margin:0}
 .lab-badges{display:flex;flex-wrap:wrap;gap:6px;margin-block-end:12px}
 .lab-badges .badge{white-space:normal}
+/* 3.0.6: Admin → Analytics → How people heard about us */
+.adm-heard{display:grid;gap:10px}
+.adm-heard-bar{block-size:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-block:4px 2px}
+.adm-heard-bar span{display:block;block-size:100%;background:var(--primary);border-radius:inherit}
 .lab-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:0}
 .lab-stats div{background:var(--surface-2);border-radius:var(--radius-xs);padding:8px 10px;min-inline-size:0}
 .lab-stats dt{font-size:.74rem;color:var(--text-3);font-weight:700}

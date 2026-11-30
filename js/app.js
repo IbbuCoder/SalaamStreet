@@ -601,6 +601,7 @@
     if (SS.modesBoot) SS.modesBoot();
     if (SS.msaBoot) SS.msaBoot();
     if (SS.standingBoot) SS.standingBoot();
+    if (SS.heardBoot) SS.heardBoot();
     window.addEventListener("hashchange", function () { navigate(); });
     if (!location.hash) {
       try { history.replaceState(null, "", "#/home"); } catch (e) { location.hash = "#/home"; }

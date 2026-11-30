@@ -224,8 +224,26 @@
   ];
 
   /* ── Version & release notes (newest first) ──────────────────────── */
-  SS.VERSION = "3.0.5";
+  SS.VERSION = "3.0.6";
   SS.CHANGELOG = [
+    {
+      v: "3.0.6", date: "2026-11-30",
+      en: "How did you hear about us?", ar: "كيف سمعت عنا؟",
+      den: "New to SalaamStreet? We ask once — on a new device, or when you create an account — how you heard about us. One tap, or skip. Only the answer is counted, nothing that identifies you.",
+      dar: "جديد على SalaamStreet؟ نسألك مرة واحدة — على جهاز جديد أو عند إنشاء حساب — كيف سمعت عنا. نقرة واحدة، أو تخطٍّ. تُحسب الإجابة فقط، ولا شيء يدل عليك.",
+      groups: [
+        { en: "Welcome", ar: "ترحيب", items: [
+          { en: "A one-time question on a new device, after you've had a moment with the app (not the second it opens), and when you create an account — unless you already answered", ar: "سؤال لمرة واحدة على جهاز جديد، بعد أن تتعرّف على التطبيق قليلًا (لا لحظة فتحه)، وعند إنشاء حساب — إلا إن كنت قد أجبت من قبل" },
+          { en: "Answer with one tap (search, a friend, your mosque or MSA, social media, the App Store, AI…) or skip — you won't be asked again", ar: "أجب بنقرة واحدة (البحث، صديق، مسجدك أو الرابطة، مواقع التواصل، متجر التطبيقات، الذكاء الاصطناعي…) أو تخطَّ — لن نسألك مرة أخرى" },
+        ] },
+        { en: "Privacy", ar: "الخصوصية", items: [
+          { en: "Only the day and the answer are counted — no identifier, IP address or device details. A new account is only marked as asked, never with what it said", ar: "يُحسب اليوم والإجابة فقط — دون أي معرّف أو عنوان IP أو تفاصيل عن الجهاز. ويُعلَّم الحساب الجديد بأنه سُئل فقط، دون إجابته" },
+        ] },
+        { en: "For admins", ar: "للمشرفين", items: [
+          { en: "Admin Panel → Analytics: \"How people heard about us\" — each answer's share, the last 7 and 30 days, new devices vs sign-ups, and how many skipped", ar: "لوحة الإدارة ← الإحصاءات: «كيف سمع الناس عنا» — نصيب كل إجابة، وآخر 7 و30 يومًا، والأجهزة الجديدة مقابل الحسابات الجديدة، وعدد من تخطّى" },
+        ] },
+      ],
+    },
     {
       v: "3.0.5", date: "2026-10-29",
       en: "Analytics for admins", ar: "إحصاءات للمشرفين",
