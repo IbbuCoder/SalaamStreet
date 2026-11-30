@@ -26,11 +26,12 @@
   var KEY = "heard";           // SS.store: { at, source, via, sent, signup } — this device's answer
   var DELAY = 20000;           // a new device is asked after 20 s (or on its second page)
   var NEW_ACCOUNT_MS = 24 * 3600000; // an account this young was just created (email links can take a while)
-  var RETRY_MS = 4000, MAX_TRIES = 30;
+  var RETRY_MS = 3000;         // while something is in the way, look again this often
   var NOT_ON = { admin: 1 };   // pages it never covers
 
   var pending = null;          // "device" | "signup" — what's waiting to be asked
-  var timer = null, tries = 0, showing = false;
+  var timer = null, showing = false;
+  var deviceReady = false;     // a new device has had its look around (20 s or a second page)
 
   function configured() { return !!(CFG.supabaseUrl && CFG.supabaseAnonKey); }
   function base() { return CFG.supabaseUrl.replace(/\/+$/, ""); }
@@ -128,10 +129,13 @@
   function tryShow() {
     clearTimeout(timer); timer = null;
     if (!pending) return;
+    deviceReady = true; // only timers call this: the 20 seconds (or the second page) are up
     if (!stillWanted()) { pending = null; return; }
     if (!canShow()) {
-      if (++tries < MAX_TRIES) timer = setTimeout(tryShow, RETRY_MS);
-      return; // gave up for now; the next page opened tries again
+      // Something's in the way (on a new device, usually the location question on Home):
+      // keep looking — and a closing dialog looks again straight away (below).
+      timer = setTimeout(tryShow, RETRY_MS);
+      return;
     }
     show();
   }
@@ -163,7 +167,7 @@
 
   function want(kind, delay) {
     if (pending === "signup" && kind === "device") return; // the sign-up question covers it
-    pending = kind; tries = 0;
+    pending = kind;
     clearTimeout(timer);
     timer = setTimeout(tryShow, delay);
   }
@@ -189,13 +193,16 @@
         return;
       }
       want("signup", 2500); // after the welcome toast and any Rules/merge dialog
-    }, function () { /* offline: asked another time */ });
+    }, function () {
+      // Couldn't check (offline, or the server not updated yet): ask anyway — asking twice beats never asking.
+      want("signup", 2500);
+    });
   }
 
   SS.heard = {
     SOURCES: SOURCES,
     /** For tests: ask now (whatever is pending, else as a new device). */
-    askNow: function (kind) { pending = kind || pending || "device"; tries = 0; tryShow(); },
+    askNow: function (kind) { pending = kind || pending || "device"; deviceReady = true; tryShow(); },
   };
 
   SS.heardBoot = function () {
@@ -208,17 +215,20 @@
       window.addEventListener("hashchange", function onHash() {
         if (location.hash === first) return;
         window.removeEventListener("hashchange", onHash);
-        if (pending === "device") { tries = 0; clearTimeout(timer); timer = setTimeout(tryShow, 1500); }
+        deviceReady = true;
+        if (pending === "device") { clearTimeout(timer); timer = setTimeout(tryShow, 1500); }
       });
     }
     window.addEventListener("hashchange", function () {
       // Gave up while something was in the way: try again on the next page.
-      if (pending && !timer && !showing) { tries = 0; timer = setTimeout(tryShow, 1500); }
+      if (pending && !timer && !showing) timer = setTimeout(tryShow, 1500);
     });
-    document.addEventListener("visibilitychange", function () {
-      // Back from another app after giving up: try again shortly.
-      if (!document.hidden && pending && !timer && !showing) { tries = 0; timer = setTimeout(tryShow, 3000); }
-    });
+    // Another dialog just closed (the location question, say): ask a moment later instead of waiting.
+    document.addEventListener("close", function (e) {
+      if (!pending || showing || !e.target || e.target.id === "heard-dialog") return;
+      if (pending === "device" && !deviceReady) return; // a new device still gets its 20 seconds / second page
+      clearTimeout(timer); timer = setTimeout(tryShow, 1200);
+    }, true);
     document.addEventListener("ss:auth", function (e) {
       if (e.detail && e.detail.signedIn) onSignedIn();
     });
