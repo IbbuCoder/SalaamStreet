@@ -2907,12 +2907,16 @@ test("3.0.6: a new device is asked once, after a look around; the answer is coun
   assert.deepEqual(A.page.errors, []);
   await A.context.close();
 
-  // Another new device closes it (Esc): counted as skipped, and not asked again.
+  // Another new device: a tap outside or Esc does nothing; only ✕ or Skip close it (counted as skipped).
   const B = await device({ mock, noSettings: true, heard: false });
   await open(B.page, "#/quran");
   await B.page.evaluate(() => { location.hash = "#/duas"; });
   await B.page.waitForSelector("#heard-dialog[open]");
+  await B.page.mouse.click(5, 5);
   await B.page.keyboard.press("Escape");
+  await B.page.waitForTimeout(400);
+  assert.equal(await B.page.evaluate(() => document.getElementById("heard-dialog").open), true, "outside taps and Esc don't close it");
+  await B.page.click("#heard-dialog .heard-x");
   await B.page.waitForFunction(() => !document.getElementById("heard-dialog").open);
   await heardSent(B.page);
   assert.deepEqual(await heardRows(pg), [{ source: "friend", via: "device", n: 1 }, { source: "skip", via: "device", n: 1 }]);
@@ -2979,7 +2983,7 @@ test("3.0.6: creating an account asks once — not if this device already answer
   await open(D.page, "#/quran");
   await D.page.evaluate(() => { location.hash = "#/duas"; });
   await D.page.waitForSelector("#heard-dialog[open]");
-  await D.page.click('#heard-dialog .modal-actions [data-heard="skip"]');
+  await D.page.click("#heard-dialog .heard-skip");
   await heardSent(D.page);
   await emailSignIn(D.page, "third-member@example.com");
   await D.page.waitForSelector("#heard-dialog[open]", { timeout: 10000 });
