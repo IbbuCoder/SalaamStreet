@@ -253,6 +253,15 @@ approver. If another account had claimed the name, it is flagged.
 The roster is loaded the same way as before (MSA → Manage → Edit the list),
 or with a one-time SQL insert that is **not** kept in this repository.
 
+## 3.0.6 — "How did you hear about us?"
+
+Run the updated `supabase-schema.sql` again and redeploy the `admin` Edge
+Function (no code change; `admin_analytics` now also returns `heard` and
+`heard_since`). New: `heard_counts` (day, answer, via, total — no ids),
+`heard_accounts` (only that an account was asked), `app_heard(source, via)`
+and `app_heard_asked()` (anon + signed in), `app_heard_seen()` (signed in).
+Details: [`docs/release-notes/3.0.6.md`](../docs/release-notes/3.0.6.md).
+
 ## 3.0.5 — Analytics for admins
 
 Run the updated `supabase-schema.sql` again and redeploy the `admin` Edge

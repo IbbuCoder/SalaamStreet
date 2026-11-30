@@ -396,6 +396,60 @@ test("3.0.5: anonymous daily visit counts, and the Analytics tab's numbers", asy
   assert.equal((await call("user", { action: "analytics" })).status, 403, "admins only");
 });
 
+test("3.0.6: how people heard about SalaamStreet — anonymous answers, asked once per account, on the Analytics tab", async () => {
+  const { pg, call, one } = await setup();
+  const as = async (uid, sql, params) => {
+    await pg.exec(`set role ${uid ? "authenticated" : "anon"}; select set_config('request.jwt.claim.sub', '${uid || ""}', false);`);
+    try { return await pg.query(sql, params); } finally { await pg.exec("reset role;"); }
+  };
+  const heard = async (uid, source, via) => (await as(uid, "select public.app_heard($1, $2) as ok", [source, via])).rows[0].ok;
+  // New devices (signed out): every answer counts; skipping counts as "skip".
+  assert.equal(await heard(null, "friend", "device"), true);
+  assert.equal(await heard(null, "friend", "device"), true);
+  assert.equal(await heard(null, "skip", "device"), true);
+  await assert.rejects(heard(null, "bribe", "device"), /bad source/);
+  await assert.rejects(heard(null, null, "device"), /bad source/);
+  await assert.rejects(heard(null, "friend", "carrier-pigeon"), /bad via/);
+  await assert.rejects(heard(null, "friend", "signup"), /sign in first/, "a sign-up answer needs the account");
+  assert.equal((await as(null, "select * from public.heard_counts")).rows.length, 0, "the public can't read the answers");
+  assert.equal((await as(ID.user, "select * from public.heard_accounts")).rows.length, 0, "nor who was asked");
+  assert.deepEqual(Object.keys((await pg.query("select * from public.heard_counts limit 1")).rows[0]).sort(), ["day", "n", "source", "via"], "no ids, addresses or devices");
+
+  // A new account: counted once, however many of its devices answer.
+  assert.equal((await as(ID.user, "select public.app_heard_asked() as a")).rows[0].a, false);
+  assert.equal(await heard(ID.user, "mosque", "signup"), true);
+  assert.equal((await as(ID.user, "select public.app_heard_asked() as a")).rows[0].a, true);
+  assert.equal(await heard(ID.user, "tiktok", "signup"), false, "its other device isn't counted again");
+  assert.equal((await as(null, "select public.app_heard_asked() as a")).rows[0].a, false, "signed out: never 'asked'");
+  // Answered as a guest before signing up: the account is marked asked, nothing is counted.
+  await assert.rejects(as(null, "select public.app_heard_seen()"), /permission denied|sign in first/);
+  await as(ID.helper, "select public.app_heard_seen()");
+  assert.equal((await as(ID.helper, "select public.app_heard_asked() as a")).rows[0].a, true);
+  assert.deepEqual(Object.keys((await pg.query("select * from public.heard_accounts limit 1")).rows[0]).sort(), ["at", "user_id"], "never what it said");
+
+  // Old days go after 400 days.
+  await pg.query("insert into public.heard_counts (day, source, via, n) values ((now() at time zone 'UTC')::date - 3, 'ai', 'device', 4), ((now() at time zone 'UTC')::date - 500, 'ai', 'device', 9)");
+  await pg.query("delete from public.heard_counts where day = (now() at time zone 'UTC')::date");
+  await heard(null, "friend", "device"); // a new day's first answer tidies up
+  assert.equal((await one("select count(*)::int as n from public.heard_counts where day < now()::date - 400")).n, 0);
+  for (const s of ["friend", "friend", "skip"]) await heard(null, s, "device");
+  await heard(ID.troll, "mosque", "signup");
+
+  const a = await call("owner", { action: "analytics" });
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  const by = Object.fromEntries(a.body.heard.map((x) => [x.source, x]));
+  assert.deepEqual(a.body.heard.map((x) => x.source), ["ai", "friend", "mosque", "skip"], "most answers first");
+  assert.deepEqual(by.friend, { source: "friend", d7: 3, d30: 3, total: 3, device: 3, signup: 0 });
+  assert.deepEqual(by.mosque, { source: "mosque", d7: 1, d30: 1, total: 1, device: 0, signup: 1 });
+  assert.equal(by.ai.total, 4);
+  assert.equal(by.skip.total, 1);
+  assert.ok(a.body.heard_since);
+
+  // Deleting an account forgets it was asked.
+  await pg.query("delete from auth.users where id = $1", [ID.helper]);
+  assert.equal((await one("select count(*)::int as n from public.heard_accounts where user_id = $1", [ID.helper])).n, 0);
+});
+
 test("TEMPORARY (Nov 2026): the access code opens the Admin Panel as the owner, until it switches off", async () => {
   const { CODE_ACCESS } = await load();
   // A test code (the real one is never written down in the repo, only its hash in core.js).

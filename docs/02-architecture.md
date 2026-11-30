@@ -82,6 +82,9 @@ Reading views (Qur'an, duas, hadith, settings) cap at 800px for comfortable line
   to that day's guest or account total (`visit_count`, js/standing.js). No id,
   IP address or device details are stored, and Do Not Track / Global Privacy
   Control turn it off. Admins see the totals on the Admin Panel's Analytics tab.
+  3.0.6: new devices and new accounts are asked once, optionally, how they
+  heard about SalaamStreet (js/heard.js → `app_heard`); only the day and the
+  answer are counted, and a new account is only marked as asked.
 - Accounts are optional; signed-in people
   sync bookmarks, streaks, progress and settings to their own rows (Row-Level
   Security) — never their location.

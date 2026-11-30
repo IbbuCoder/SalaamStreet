@@ -3062,6 +3062,83 @@ $$;
 revoke all on function public.visit_count(text) from public;
 grant execute on function public.visit_count(text) to anon, authenticated;
 
+-- ════════════════════════════════════════════════════════════════════════
+--  3.0.6 — "How did you hear about SalaamStreet?"
+--  Asked once: the first time SalaamStreet opens on a device (via 'device'),
+--  and when someone creates an account (via 'signup') unless they already
+--  answered on that device. Only the day, the answer and the total are kept
+--  (heard_counts) — no id, IP address or device details, so an answer can't
+--  be tied to anyone. "skip" is counted too, so admins can see how many
+--  answer. heard_accounts only remembers THAT an account was asked (never
+--  what it said), so a new account isn't asked again on its other devices.
+--  Old days are dropped after 400 days.
+-- ════════════════════════════════════════════════════════════════════════
+create table if not exists public.heard_counts (
+    day     date not null,
+    source  text not null,
+    via     text not null check (via in ('device', 'signup')),
+    n       integer not null default 0 check (n >= 0),
+    primary key (day, source, via)
+);
+alter table public.heard_counts enable row level security;
+-- No policies on purpose: only app_heard() writes, only admins read (through admin_analytics).
+
+create table if not exists public.heard_accounts (
+    user_id uuid primary key references auth.users(id) on delete cascade,
+    at      timestamptz not null default now()
+);
+alter table public.heard_accounts enable row level security;
+-- No policies on purpose: only app_heard() / app_heard_asked() use it.
+
+/** The answers people can give; keep in step with SOURCES in js/heard.js. */
+create or replace function public.heard_sources()
+returns text[] language sql immutable as $$
+    select array['search', 'friend', 'mosque', 'instagram', 'tiktok', 'youtube', 'whatsapp', 'appstore', 'ai', 'other', 'skip']::text[];
+$$;
+
+/** Add one answer. Returns false when this account's answer was already counted (asked on another device). */
+create or replace function public.app_heard(p_source text, p_via text default 'device')
+returns boolean language plpgsql volatile security definer set search_path = public as $$
+declare uid uuid := auth.uid(); today date := (now() at time zone 'UTC')::date;
+begin
+    if p_source is null or not (p_source = any (public.heard_sources())) then raise exception 'bad source' using errcode = '22023'; end if;
+    if p_via is null or p_via not in ('device', 'signup') then raise exception 'bad via' using errcode = '22023'; end if;
+    if p_via = 'signup' and uid is null then raise exception 'sign in first' using errcode = '28000'; end if;
+    if uid is not null then
+        insert into public.heard_accounts (user_id) values (uid) on conflict (user_id) do nothing;
+        -- A new account answering again from another device isn't counted twice.
+        if not found and p_via = 'signup' then return false; end if;
+    end if;
+    insert into public.heard_counts (day, source, via, n) values (today, p_source, p_via, 1)
+        on conflict (day, source, via) do update set n = public.heard_counts.n + 1;
+    if not exists (select 1 from public.heard_counts where day = today and n > 1) then
+        delete from public.heard_counts where day < today - 400;
+    end if;
+    return true;
+end;
+$$;
+revoke all on function public.app_heard(text, text) from public;
+grant execute on function public.app_heard(text, text) to anon, authenticated;
+
+/** Has the signed-in account already been asked (on any device)? Signed out: false. */
+create or replace function public.app_heard_asked()
+returns boolean language sql stable security definer set search_path = public as $$
+    select exists (select 1 from public.heard_accounts where user_id = auth.uid());
+$$;
+revoke all on function public.app_heard_asked() from public;
+grant execute on function public.app_heard_asked() to anon, authenticated;
+
+/** This device answered before the account existed: remember the account was asked, so its other devices don't ask. */
+create or replace function public.app_heard_seen()
+returns void language plpgsql volatile security definer set search_path = public as $$
+begin
+    if auth.uid() is null then raise exception 'sign in first' using errcode = '28000'; end if;
+    insert into public.heard_accounts (user_id) values (auth.uid()) on conflict (user_id) do nothing;
+end;
+$$;
+revoke all on function public.app_heard_seen() from public;
+grant execute on function public.app_heard_seen() to authenticated;
+
 /** Everything on the Admin Panel's Analytics tab. Counts only — never anyone's data. */
 create or replace function public.admin_analytics(p_admin uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -3081,6 +3158,14 @@ begin
                 'guest', coalesce((select n from public.app_visits v where v.day = d::date and v.kind = 'guest'), 0),
                 'account', coalesce((select n from public.app_visits v where v.day = d::date and v.kind = 'account'), 0)) order by d), '[]'::jsonb)
             from generate_series(today - 29, today, interval '1 day') d),
+        -- 3.0.6: "How did you hear about SalaamStreet?" — one row per answer, most answers first.
+        'heard', (select coalesce(jsonb_agg(jsonb_build_object('source', source, 'd7', d7, 'd30', d30, 'total', total,
+                'device', dev, 'signup', sig) order by total desc, source), '[]'::jsonb) from (
+            select source,
+                coalesce(sum(n) filter (where day > today - 7), 0) as d7, coalesce(sum(n) filter (where day > today - 30), 0) as d30,
+                sum(n) as total, coalesce(sum(n) filter (where via = 'device'), 0) as dev, coalesce(sum(n) filter (where via = 'signup'), 0) as sig
+            from public.heard_counts group by source) h),
+        'heard_since', (select min(day) from public.heard_counts),
         'accounts', jsonb_build_object(
             'total', (select count(*) from auth.users),
             'new_today', (select count(*) from auth.users where created_at >= d0),

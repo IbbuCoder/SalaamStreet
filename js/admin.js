@@ -352,6 +352,26 @@
   }
 
   var LANGS = { en: "English", ar: "Arabic", ur: "Urdu", bn: "Bengali", id: "Indonesian", tr: "Turkish", fr: "French" };
+  /** 3.0.6: "How did you hear about SalaamStreet?" — answers (js/heard.js), most first. */
+  var HEARD = { search: "Google / search", friend: "Friend or family", mosque: "Mosque / MSA", instagram: "Instagram", tiktok: "TikTok",
+    youtube: "YouTube", whatsapp: "WhatsApp", appstore: "App Store", ai: "ChatGPT / AI", other: "Somewhere else", skip: "Skipped" };
+  function heardCard(rows, since) {
+    rows = rows || [];
+    var answered = rows.filter(function (x) { return x.source !== "skip"; });
+    var total = answered.reduce(function (a, x) { return a + (+x.total || 0); }, 0);
+    var skipped = rows.filter(function (x) { return x.source === "skip"; }).reduce(function (a, x) { return a + (+x.total || 0); }, 0);
+    var when = since ? new Date(since + "T12:00:00Z").toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }) : "";
+    var body = !answered.length ? '<p class="muted">No answers yet.</p>' :
+      '<div class="adm-heard">' + answered.map(function (x) {
+        var pct = total ? Math.round(x.total / total * 100) : 0;
+        return '<div class="adm-heard-row"><div class="row-between"><b>' + esc(HEARD[x.source] || x.source) + "</b><span>" + int(x.total) + " · " + pct + "%</span></div>" +
+          '<div class="adm-heard-bar" aria-hidden="true"><span style="inline-size:' + pct + '%"></span></div>' +
+          '<p class="muted lab-small">7 days ' + int(x.d7) + " · 30 days " + int(x.d30) + " · new devices " + int(x.device) + " · sign-ups " + int(x.signup) + "</p></div>";
+      }).join("") + "</div>";
+    return card("How people heard about us", body +
+      '<p class="muted lab-small">Asked once on a new device and when someone creates an account. ' + int(total) + " answered, " + int(skipped) + " skipped. " +
+      "Only the answer and the day are kept — nothing that identifies anyone." + (when ? " Counting since " + esc(when) + "." : "") + "</p>");
+  }
   function sortedStats(obj, label) {
     obj = obj || {};
     return Object.keys(obj).sort(function (a, b) { return obj[b] - obj[a]; }).map(function (k) { return stat(label(k), int(obj[k])); }).join("");
@@ -372,6 +392,7 @@
           "Nothing identifies the device or the person, so 7 and 30 days are visits, not different people." + (since ? " Counting since " + esc(since) + "." : " No visits counted yet.") + "</p>",
           '<span class="muted lab-small">Updated ' + esc(ago(r.at)) + "</span>" + refreshBtn("analytics")) +
         card("Guests per day · last 30 days", chart(r.visits_30d, "guest", "Guest visits per day for the last 30 days")) +
+        heardCard(r.heard, r.heard_since) +
         card("Accounts", '<dl class="lab-stats">' + stat("Accounts", int(a.total)) + stat("New today", int(a.new_today)) + stat("New · 7 days", int(a.new_7d)) +
           stat("New · 30 days", int(a.new_30d)) + stat("Signed in today", int(a.active_today)) + stat("Signed in · 7 days", int(a.active_7d)) +
           stat("Signed in · 30 days", int(a.active_30d)) + stat("Never signed in", int(a.never_signed_in)) + stat("Unconfirmed", int(a.unconfirmed)) + "</dl>") +

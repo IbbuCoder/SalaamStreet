@@ -104,6 +104,15 @@ async function device(opts = {}) {
       }
     }, { s: settings, v: VERSION });
   }
+  // 3.0.6: "How did you hear about SalaamStreet?" counts as answered unless a test is about it (heard: false).
+  if (opts.heard !== false) {
+    await context.addInitScript(() => {
+      if (!sessionStorage.getItem("seeded-heard")) {
+        sessionStorage.setItem("seeded-heard", "1");
+        localStorage.setItem("salaamstreet:heard", JSON.stringify({ at: 1, source: "skip", via: "device", sent: true, signup: true }));
+      }
+    });
+  }
   // 3.0.2: the Community Rules are ticked before any sign-in. Tests that aren't about that start agreed
   // (the box is ticked already); the "community rules" test drives the box itself.
   if (opts.rulesAgreed !== false) {
@@ -2865,4 +2874,123 @@ test("3.0.5: crawlers never call the server, and a guest's device doesn't ask fo
   assert.ok(calls.some((p) => /visit_count/.test(p)), "and are counted, anonymously");
   assert.deepEqual(guest.page.errors, []);
   await guest.context.close();
+});
+
+/* ═══════════ 3.0.6: "How did you hear about SalaamStreet?" ═══════════ */
+const heardRows = async (pg) => (await pg.query("select source, via, n from public.heard_counts order by source, via")).rows;
+const heardSent = (page) => page.waitForFunction(() => (JSON.parse(localStorage.getItem("salaamstreet:heard") || "null") || {}).sent === true);
+
+test("3.0.6: a new device is asked once, after a look around; the answer is counted anonymously", async () => {
+  const pg = await familyDb();
+  const mock = createMock({ pg });
+  // A brand-new device (nothing saved): not asked straight away, but on its second page.
+  const A = await device({ mock, noSettings: true, heard: false });
+  await open(A.page, "#/quran");
+  await A.page.waitForTimeout(3000);
+  assert.equal(await A.page.$("#heard-dialog[open]"), null, "not the moment the app opens");
+  await A.page.evaluate(() => { location.hash = "#/duas"; });
+  await A.page.waitForSelector("#heard-dialog[open]");
+  const chips = await A.page.$$eval("#heard-dialog .heard-list [data-heard]", (b) => b.map((x) => x.getAttribute("data-heard")));
+  assert.deepEqual(chips, await A.page.evaluate(() => SS.heard.SOURCES));
+  assert.match(await A.page.textContent("#heard-h"), /How did you hear about SalaamStreet\?/);
+  assert.equal(await A.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "fits a phone");
+  await shot(A.page, "heard-sheet");
+  await A.page.click('#heard-dialog [data-heard="friend"]');
+  await A.page.waitForFunction(() => !document.getElementById("heard-dialog").open);
+  await heardSent(A.page);
+  assert.deepEqual(await heardRows(pg), [{ source: "friend", via: "device", n: 1 }]);
+  // Never again on this device.
+  await open(A.page, "#/quran");
+  await A.page.evaluate(() => { location.hash = "#/duas"; });
+  await A.page.waitForTimeout(3500);
+  assert.equal(await A.page.$("#heard-dialog[open]"), null, "asked only once");
+  assert.deepEqual(A.page.errors, []);
+  await A.context.close();
+
+  // Another new device closes it (Esc): counted as skipped, and not asked again.
+  const B = await device({ mock, noSettings: true, heard: false });
+  await open(B.page, "#/quran");
+  await B.page.evaluate(() => { location.hash = "#/duas"; });
+  await B.page.waitForSelector("#heard-dialog[open]");
+  await B.page.keyboard.press("Escape");
+  await B.page.waitForFunction(() => !document.getElementById("heard-dialog").open);
+  await heardSent(B.page);
+  assert.deepEqual(await heardRows(pg), [{ source: "friend", via: "device", n: 1 }, { source: "skip", via: "device", n: 1 }]);
+  await open(B.page, "#/quran");
+  await B.page.evaluate(() => { location.hash = "#/duas"; });
+  await B.page.waitForTimeout(3500);
+  assert.equal(await B.page.$("#heard-dialog[open]"), null);
+  assert.deepEqual(B.page.errors, []);
+  await B.context.close();
+
+  // A device that has used SalaamStreet before (things saved) isn't asked.
+  const C = await device({ mock, heard: false });
+  await open(C.page, "#/quran");
+  await C.page.evaluate(() => { location.hash = "#/duas"; });
+  await C.page.waitForTimeout(3500);
+  assert.equal(await C.page.$("#heard-dialog[open]"), null, "only new devices");
+  await C.context.close();
+  await pg.close();
+});
+
+test("3.0.6: creating an account asks once — not if this device already answered, nor on the account's other devices", async () => {
+  const pg = await familyDb();
+  const mock = createMock({ pg });
+  // A device that's been used before signs up: asked right after.
+  const A = await device({ mock, heard: false });
+  await emailSignIn(A.page, "new-member@example.com");
+  await A.page.waitForSelector("#heard-dialog[open]", { timeout: 10000 });
+  await A.page.click('#heard-dialog [data-heard="mosque"]');
+  await heardSent(A.page);
+  assert.deepEqual(await heardRows(pg), [{ source: "mosque", via: "signup", n: 1 }]);
+  assert.equal((await pg.query("select count(*)::int as n from public.heard_accounts")).rows[0].n, 1, "the account was asked (not what it said)");
+  // Reopening the app the same day doesn't ask again.
+  await open(A.page, "#/home");
+  await A.page.waitForTimeout(4000);
+  assert.equal(await A.page.$("#heard-dialog[open]"), null);
+  assert.deepEqual(A.page.errors, []);
+  await A.context.close();
+
+  // The same new account on another device: not asked again.
+  const B = await device({ mock, heard: false });
+  await emailSignIn(B.page, "new-member@example.com");
+  await B.page.waitForTimeout(5000);
+  assert.equal(await B.page.$("#heard-dialog[open]"), null, "asked on another device already");
+  assert.equal(await B.page.evaluate(() => JSON.parse(localStorage.getItem("salaamstreet:heard")).signup), true);
+  await B.context.close();
+
+  // A new device that answered as a guest isn't asked again when it then signs up.
+  const C = await device({ mock, noSettings: true, heard: false });
+  await open(C.page, "#/quran");
+  await C.page.evaluate(() => { location.hash = "#/duas"; });
+  await C.page.waitForSelector("#heard-dialog[open]");
+  await C.page.click('#heard-dialog [data-heard="youtube"]');
+  await heardSent(C.page);
+  await emailSignIn(C.page, "second-member@example.com");
+  await C.page.waitForTimeout(5000);
+  assert.equal(await C.page.$("#heard-dialog[open]"), null, "answered here already");
+  assert.equal(await C.page.evaluate(() => JSON.parse(localStorage.getItem("salaamstreet:heard")).signup), true);
+  assert.equal((await pg.query("select count(*)::int as n from public.heard_accounts")).rows[0].n, 2, "so the account's other devices don't ask");
+  assert.deepEqual(C.page.errors, []);
+  await C.context.close();
+
+  // A device that skipped as a guest is asked once more when it creates an account.
+  const D = await device({ mock, noSettings: true, heard: false });
+  await open(D.page, "#/quran");
+  await D.page.evaluate(() => { location.hash = "#/duas"; });
+  await D.page.waitForSelector("#heard-dialog[open]");
+  await D.page.click('#heard-dialog .modal-actions [data-heard="skip"]');
+  await heardSent(D.page);
+  await emailSignIn(D.page, "third-member@example.com");
+  await D.page.waitForSelector("#heard-dialog[open]", { timeout: 10000 });
+  await D.page.click('#heard-dialog [data-heard="search"]');
+  await D.page.waitForFunction(() => JSON.parse(localStorage.getItem("salaamstreet:heard")).source === "search");
+  await heardSent(D.page);
+  assert.deepEqual(D.page.errors, []);
+  await D.context.close();
+
+  assert.deepEqual(await heardRows(pg), [
+    { source: "mosque", via: "signup", n: 1 }, { source: "search", via: "signup", n: 1 },
+    { source: "skip", via: "device", n: 1 }, { source: "youtube", via: "device", n: 1 }]);
+  await pg.close();
 });

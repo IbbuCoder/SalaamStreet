@@ -152,6 +152,13 @@
     },
   };
   SS.store = store;
+  /** 3.0.6: true when SalaamStreet has never been opened on this device — nothing of
+      ours is saved yet. Read once here, before any other script saves anything.
+      False when storage can't be written (private mode), so nobody is asked on every open. */
+  SS.freshDevice = (function () {
+    try { localStorage.setItem(PREFIX + "probe", "1"); localStorage.removeItem(PREFIX + "probe"); } catch (e) { return false; }
+    return store.keys().length === 0;
+  })();
 
   /** The Qur'an translation chosen in Settings (falls back to Saheeh International). */
   SS.translation = function () {
