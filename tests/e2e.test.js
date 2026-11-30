@@ -2994,3 +2994,36 @@ test("3.0.6: creating an account asks once — not if this device already answer
     { source: "skip", via: "device", n: 1 }, { source: "youtube", via: "device", n: 1 }]);
   await pg.close();
 });
+
+test("3.0.6: on a new device's Home, the question waits for the location question and comes right after it", async () => {
+  const pg = await familyDb();
+  const mock = createMock({ pg });
+  const A = await device({ mock, noSettings: true, heard: false });
+  await open(A.page, "#/home");
+  await A.page.waitForSelector("#loc-dialog[open]");
+  await A.page.waitForTimeout(23000); // past the 20 seconds, still deciding about location
+  assert.equal(await A.page.$("#heard-dialog[open]"), null, "never on top of another question");
+  await A.page.evaluate(() => document.getElementById("loc-dialog").close());
+  await A.page.waitForSelector("#heard-dialog[open]", { timeout: 5000 });
+  await A.page.click('#heard-dialog [data-heard="instagram"]');
+  await heardSent(A.page);
+  assert.deepEqual(await heardRows(pg), [{ source: "instagram", via: "device", n: 1 }]);
+  assert.deepEqual(A.page.errors, []);
+  await A.context.close();
+  await pg.close();
+});
+
+test("3.0.6: sign-up still asks before the server is updated (answer kept and sent later)", async () => {
+  const mock = createMock(); // no app_heard* functions on this server yet
+  const A = await device({ mock, heard: false });
+  await emailSignIn(A.page, "early-bird@example.com");
+  await A.page.waitForSelector("#heard-dialog[open]", { timeout: 10000 });
+  await A.page.click('#heard-dialog [data-heard="whatsapp"]');
+  await A.page.waitForFunction(() => !document.getElementById("heard-dialog").open);
+  await A.page.waitForTimeout(1500);
+  const h = await A.page.evaluate(() => JSON.parse(localStorage.getItem("salaamstreet:heard")));
+  assert.equal(h.source, "whatsapp");
+  assert.equal(h.sent, false, "kept on the device until the server has the function");
+  assert.deepEqual(A.page.errors, []);
+  await A.context.close();
+});
