@@ -2,7 +2,7 @@
 
 The iOS app **is the website**. It runs the real SalaamStreet website, bundled
 inside the app, in a full-screen web view — same design, same pages, same
-features, same 7 languages and light/dark themes — and connects it to things
+features, same 8 languages and light/dark themes — and connects it to things
 only an iPhone can do: recitation that keeps playing with the phone locked,
 reminders with an "I prayed" button, a prayer countdown on the Lock Screen and
 in the Dynamic Island, widgets, Siri, Spotlight and more.
@@ -248,7 +248,7 @@ tested on a physical iPhone yet.
 
 | Feature | Status |
 |---|---|
-| The website in the app, every page, light and dark, 7 languages | tested in simulator (side-by-side screenshots with salaamstreet.com, no JavaScript errors, no missing files, fonts from the app) |
+| The website in the app, every page, light and dark, 8 languages | tested in simulator (side-by-side screenshots with salaamstreet.com, no JavaScript errors, no missing files, fonts from the app) |
 | Works with no connection (bundled site, on-device prayer times) | tested in simulator (all http(s) blocked) |
 | Offline page downloads (IndexedDB + Cache API) | tested in simulator (recitation downloaded, then played from the device by the native player) |
 | Recitation with the phone locked, Lock Screen controls, next ayah by itself | tested in simulator (native player, Lock Screen title, moves on and the page follows); playing while actually locked: needs a device |

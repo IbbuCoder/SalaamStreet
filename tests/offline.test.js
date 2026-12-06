@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
 const { routeQuranApis, testPdf } = require("./helpers/offline-fixtures");
+const { OFFSETS } = require("./helpers/offline-fixtures");
 
 const ROOT = path.resolve(__dirname, "..");
 const VERSION = require("../package.json").version;
@@ -250,7 +251,7 @@ test("audio: stored per surah in the Cache API, played from the device, removed 
   await page.click('#off-root details[data-key="surahs"] > summary');
   await page.click('#off-root [data-act="dl-audio"][data-arg="112"]');
   await page.waitForFunction(() => SS.offline.hasAudio("ar.alafasy", 112) && !SS.offline.job("audio:ar.alafasy"));
-  assert.equal(log.filter((l) => l.startsWith("audio ")).length, 4 + 1, "4 ayahs (+1 bitrate probe)");
+  assert.equal(log.filter((l) => l.startsWith("audio ")).length, 4, "4 ayahs, from the mirror (no bitrate probe on the CORS-less CDN)");
   const keys = await page.evaluate(() => caches.open("ss-offline-audio").then((c) => c.keys()).then((k) => k.map((r) => r.url)));
   assert.equal(keys.length, 4);
   const url = await page.evaluate(() => SS.offline.audioUrl("ar.alafasy", 112, 1));
@@ -259,6 +260,110 @@ test("audio: stored per surah in the Cache API, played from the device, removed 
   await page.click('#off-root [data-act="rm-audio"][data-arg="112"]');
   await page.waitForFunction(() => !SS.offline.hasAudio("ar.alafasy", 112));
   assert.equal((await page.evaluate(() => caches.open("ss-offline-audio").then((c) => c.keys()))).length, 0);
+  await context.close();
+});
+
+test("tafsir: one request per surah in the real file format (a plain list), not one per ayah", async () => {
+  const log = [];
+  const { context, page } = await device({ log });
+  await open(page, "#/offline");
+  await page.evaluate(() => SS.offline.downloadTafsir());
+  await page.waitForFunction(() => SS.offline.packCount("tafsir") === 114 && !SS.offline.job("tafsir"), null, { timeout: 30000 });
+  assert.equal(log.filter((l) => l.startsWith("tafsir ")).length, 114);
+  assert.equal((await page.evaluate(() => SS.offline.tafsir(2, 255))).text, "Offline commentary for 2:255");
+  await context.close();
+});
+
+test("audio downloads use a CORS-friendly mirror: the CDN alone would be blocked, as it is for real", async () => {
+  // Without the mirrors (only the CDN, which sends no CORS header), nothing can be saved.
+  const blocked = await device({ init: () => { window.addEventListener("DOMContentLoaded", () => { SS.AUDIO_DL_FOLDERS = {}; }); } });
+  await open(blocked.page, "#/offline");
+  await blocked.page.evaluate(() => { SS.offline.config.retryDelay = 10; return SS.offline.downloadAudio("ar.alafasy", [112]); });
+  await blocked.page.waitForFunction(() => { const j = SS.offline.job("audio:ar.alafasy"); return j && j.status === "error"; });
+  assert.equal(await blocked.page.evaluate(() => SS.offline.hasAudio("ar.alafasy", 112)), false);
+  await blocked.context.close();
+  // With them (the default), it downloads.
+  const { context, page } = await device();
+  await open(page, "#/offline");
+  await page.evaluate(() => SS.offline.downloadAudio("ar.alafasy", [112]));
+  await page.waitForFunction(() => SS.offline.hasAudio("ar.alafasy", 112) && !SS.offline.job("audio:ar.alafasy"));
+  assert.deepEqual(page.errors, []);
+  await context.close();
+});
+
+test("audio: one missing file doesn't stop the rest; the error names it and why; Retry fetches only that file", async () => {
+  const log = [];
+  const g = (s, a) => String(OFFSETS[s - 1] + a);
+  let missing = true;
+  const { context, page } = await device({ log, fail: (kind, key) => missing && kind === "audio" && key === g(112, 3) && 404 });
+  await open(page, "#/offline");
+  await page.evaluate(() => { SS.offline.config.retryDelay = 10; });
+  const warnings = [];
+  page.on("console", (m) => { if (m.type() === "warning") warnings.push(m.text()); });
+  await page.evaluate(() => SS.offline.downloadAudio("ar.alafasy", [112, 113, 114]));
+  await page.waitForFunction(() => { const j = SS.offline.job("audio:ar.alafasy"); return j && j.status === "error"; });
+  const job = await page.evaluate(() => { const j = SS.offline.job("audio:ar.alafasy"); return { reason: j.reason, failedCount: j.failedCount, failed: j.failed }; });
+  assert.equal(job.reason, "partial");
+  assert.equal(job.failedCount, 1);
+  assert.deepEqual(job.failed, [{ s: 112, a: 3, label: "ayah 112:3", why: "http-404" }]);
+  assert.equal(await page.evaluate(() => SS.offline.hasAudio("ar.alafasy", 113) && SS.offline.hasAudio("ar.alafasy", 114)), true, "the other surahs finished");
+  assert.equal(await page.evaluate(() => SS.offline.hasAudio("ar.alafasy", 112)), false, "a surah with a missing ayah isn't marked downloaded");
+  // The page says how many, which file and why.
+  await page.click('#off-root details[data-key="failed-audio:ar.alafasy"] > summary');
+  const text = await page.textContent('#off-root [data-key="audio"]');
+  assert.match(text, /Not every file downloaded \(1 missing\)/);
+  assert.match(text, /Files that didn't download \(1\)/);
+  assert.match(text, /Al-Ikhlas 112:3 — not found on the server \(404\)/);
+  assert.ok(warnings.some((w) => /couldn't download ayah 112:3 — http-404 \(https:\/\/.+112003\.mp3\)/.test(w)), "the console names the file and its URL");
+  // It survives a reload, then Retry downloads only the missing file.
+  await page.reload();
+  await page.waitForFunction(() => !document.getElementById("boot"));
+  await page.waitForSelector('#off-root [data-key="audio"] .off-failed');
+  missing = false;
+  log.length = 0;
+  await page.click('#off-root [data-key="audio"] [data-act="resume"]');
+  await page.waitForFunction(() => SS.offline.hasAudio("ar.alafasy", 112) && !SS.offline.job("audio:ar.alafasy"));
+  assert.deepEqual(log, ["audio " + g(112, 3)], "only the missing ayah is fetched again");
+  assert.deepEqual(page.errors, []);
+  await context.close();
+});
+
+test("audio: a mirror that fails falls back to the next one", async () => {
+  const hosts = [];
+  const { context, page } = await device({ fail: (kind, key, n, host) => { if (kind === "audio") hosts.push(host); return kind === "audio" && host === "everyayah.com"; } });
+  await open(page, "#/offline");
+  await page.evaluate(() => SS.offline.downloadAudio("ar.alafasy", [113]));
+  await page.waitForFunction(() => SS.offline.hasAudio("ar.alafasy", 113) && !SS.offline.job("audio:ar.alafasy"));
+  assert.ok(hosts.includes("mirrors.quranicaudio.com"));
+  // 113 has 5 ayahs; only the first batch (4 at a time) tries the broken mirror before one works.
+  assert.ok(hosts.filter((h) => h === "everyayah.com").length <= 4, "once a mirror works, the next files start there");
+  assert.equal(hosts.filter((h) => h === "mirrors.quranicaudio.com").length, 5);
+  await context.close();
+});
+
+test("audio: a server that's down stops after a few failures in a row, with a clear message (not every file retried)", async () => {
+  const { context, page, api } = await device({ fail: (kind) => kind === "audio" });
+  await open(page, "#/offline");
+  await page.evaluate(() => { SS.offline.config.retryDelay = 10; SS.offline.config.giveUpAfter = 4; });
+  await page.evaluate(() => SS.offline.downloadAudio("ar.alafasy", [2]));
+  await page.waitForFunction(() => { const j = SS.offline.job("audio:ar.alafasy"); return j && j.status === "error"; });
+  const job = await page.evaluate(() => { const j = SS.offline.job("audio:ar.alafasy"); return { reason: j.reason, failedCount: j.failedCount, why: j.failed[0].why }; });
+  assert.equal(job.reason, "failed");
+  assert.ok(job.failedCount >= 4 && job.failedCount < 20, "stopped early: " + job.failedCount);
+  assert.equal(job.why, "http-500", "a server answer is reported over the CDN's CORS block");
+  assert.ok(Object.keys(api.attempts).length < 30, "didn't go through all 286 ayahs");
+  await page.waitForSelector('#off-root [data-key="audio"] .off-job.is-error .off-failed');
+  assert.match(await page.textContent('#off-root [data-key="audio"]'), /several files in a row failed/);
+  await context.close();
+});
+
+test("audio: a request that never answers times out instead of stalling the download", async () => {
+  const { context, page } = await device({ hang: (kind, key) => kind === "audio" && key === String(OFFSETS[111] + 1) });
+  await open(page, "#/offline");
+  await page.evaluate(() => { SS.offline.config.timeout = 300; SS.offline.config.retryDelay = 10; });
+  await page.evaluate(() => SS.offline.downloadAudio("ar.alafasy", [112]));
+  await page.waitForFunction(() => { const j = SS.offline.job("audio:ar.alafasy"); return j && j.status === "error"; }, null, { timeout: 15000 });
+  assert.equal(await page.evaluate(() => SS.offline.job("audio:ar.alafasy").failed[0].why), "timeout");
   await context.close();
 });
 

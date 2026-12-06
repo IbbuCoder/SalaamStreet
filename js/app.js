@@ -81,7 +81,7 @@
     SS.i18n.load(next).then(function (code) {
       SS.store.saveSettings({ locale: code });
       // Readers who never picked a translation get one in their new language.
-      var match = { ur: "ur.jalandhry", bn: "bn.bengali", id: "id.indonesian", tr: "tr.diyanet", fr: "fr.hamidullah", en: "en.sahih" }[code];
+      var match = { ur: "ur.jalandhry", bn: "bn.bengali", id: "id.indonesian", tr: "tr.diyanet", fr: "fr.hamidullah", ru: "ru.kuliev", en: "en.sahih" }[code];
       var curTr = SS.store.settings().translation;
       if (match && (curTr === "en.sahih" || curTr === SS.store.get("translation:auto"))) {
         SS.store.saveSettings({ translation: match });
