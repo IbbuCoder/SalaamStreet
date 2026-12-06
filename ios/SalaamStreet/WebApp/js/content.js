@@ -128,6 +128,7 @@
     { id: "tr.diyanet", label: "Türkçe — Diyanet İşleri", lang: "tr", dir: "ltr" },
     { id: "bn.bengali", label: "বাংলা — Muhiuddin Khan (Bengali)", lang: "bn", dir: "ltr" },
     { id: "fr.hamidullah", label: "Français — Hamidullah", lang: "fr", dir: "ltr" },
+    { id: "ru.kuliev", label: "Русский — Кулиев", lang: "ru", dir: "ltr" },
     { id: "ms.basmeih", label: "Bahasa Melayu — Basmeih", lang: "ms", dir: "ltr" },
     { id: "es.cortes", label: "Español — Cortés", lang: "es", dir: "ltr" },
     { id: "de.bubenheim", label: "Deutsch — Bubenheim & Elyas", lang: "de", dir: "ltr" },

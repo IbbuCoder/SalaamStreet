@@ -197,12 +197,13 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     // MARK: Helpers
 
-    /// OK / Cancel in the website's language (its 7 languages).
+    /// OK / Cancel in the website's language (its 8 languages).
     static func word(_ key: String) -> String {
         let words: [String: [String: String]] = [
             "en": ["ok": "OK", "cancel": "Cancel"], "ar": ["ok": "حسناً", "cancel": "إلغاء"], "ur": ["ok": "ٹھیک ہے", "cancel": "منسوخ"],
             "bn": ["ok": "ঠিক আছে", "cancel": "বাতিল"], "id": ["ok": "OK", "cancel": "Batal"], "tr": ["ok": "Tamam", "cancel": "Vazgeç"],
             "fr": ["ok": "OK", "cancel": "Annuler"],
+            "ru": ["ok": "OK", "cancel": "Отмена"],
         ]
         let lang = SharedStore.loadSnapshot()?.locale ?? "en"
         return words[lang]?[key] ?? words["en"]![key]!

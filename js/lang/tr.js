@@ -567,7 +567,7 @@ SS.i18n.register("tr", {
 "about.pr1": "Sahih kaynaklar — her ayet, hadis ve dua nereden geldiğini gösterir.",
 "about.pr2": "Önce gizlilik — reklam yok, hesap gerekmez. Giriş yapıp eşitlemeyi seçmedikçe verileriniz cihazınızda kalır.",
 "about.pr3": "Âlimlerin görüş farklılıklarına saygı — hesaplama yöntemini ve mezhebi siz seçersiniz.",
-"about.pr4": "Herkes için — her telefon, tablet ve bilgisayarda, 7 dilde.",
+"about.pr4": "Herkes için — her telefon, tablet ve bilgisayarda, 8 dilde.",
 "about.duaTitle": "Küçük bir rica",
 "about.dua": "SalaamStreet'in bir sadaka-i cariye olmasını umuyoruz — ondan faydalanan herkes için sevabı devam eden bir hayır. Size faydası olduysa lütfen dualarınızda İbrahim'i ve ailemizi hatırlayın.",
 "updates.comingTitle": "Sırada ne var",

@@ -72,7 +72,7 @@ test("every interface language has every English line (drafts included)", () => 
   const ar = Object.keys(Object.fromEntries([...src.slice(src.indexOf("\n    ar: {"))
     .matchAll(/"([a-zA-Z0-9_.]+)":/g)].map((m) => [m[1], 1])));
   assert.deepEqual(en.filter((k) => !ar.includes(k)), [], "missing in Arabic");
-  for (const code of ["ur", "bn", "id", "tr", "fr"]) {
+  for (const code of ["ur", "bn", "id", "tr", "fr", "ru"]) {
     let dict = null;
     const box = { SS: { i18n: { register: (c, d) => { dict = d; } } } };
     vm.runInNewContext(read("js/lang/" + code + ".js"), box);

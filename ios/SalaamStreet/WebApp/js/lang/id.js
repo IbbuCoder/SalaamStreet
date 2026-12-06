@@ -567,7 +567,7 @@ SS.i18n.register("id", {
 "about.pr1": "Sumber yang sahih — setiap ayat, hadis, dan doa menunjukkan asalnya.",
 "about.pr2": "Privasi diutamakan — tanpa iklan, tanpa wajib akun. Data Anda tetap di perangkat kecuali Anda memilih masuk dan menyinkronkan.",
 "about.pr3": "Menghormati perbedaan pendapat ulama — Anda yang memilih metode perhitungan dan mazhab.",
-"about.pr4": "Dibuat untuk semua — setiap ponsel, tablet, dan komputer, dalam 7 bahasa.",
+"about.pr4": "Dibuat untuk semua — setiap ponsel, tablet, dan komputer, dalam 8 bahasa.",
 "about.duaTitle": "Sebuah permohonan kecil",
 "about.dua": "Kami berharap SalaamStreet menjadi sedekah jariyah — amal yang pahalanya terus mengalir bagi setiap orang yang mendapat manfaat. Jika ini membantu Anda, mohon ingat Ibrahim dan keluarga kami dalam doa Anda.",
 "updates.comingTitle": "Segera hadir",

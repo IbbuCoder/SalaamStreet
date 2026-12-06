@@ -515,7 +515,7 @@
       "about.pr1": "Authentic sources — every ayah, hadith and dua shows where it comes from.",
       "about.pr2": "Privacy first — no ads, no account required. Your data stays on your device unless you choose to sign in and sync.",
       "about.pr3": "Respect for scholarly difference — you choose the calculation method and madhhab.",
-      "about.pr4": "Built for everyone — every phone, tablet and computer, in 7 languages.",
+      "about.pr4": "Built for everyone — every phone, tablet and computer, in 8 languages.",
       "about.duaTitle": "A small request",
       "about.dua": "We hope SalaamStreet becomes a sadaqah jariyah — a charity whose reward continues for everyone who benefits. If it has helped you, please remember Ibrahim and our family in your du'as.",
       "updates.comingTitle": "Coming next",
@@ -2048,7 +2048,7 @@
       "about.pr1": "مصادر موثوقة — كل آية وحديث ودعاء يُذكر مصدره.",
       "about.pr2": "الخصوصية أولًا — بلا إعلانات ولا حاجة إلى حساب. تبقى بياناتك على جهازك ما لم تختر تسجيل الدخول والمزامنة.",
       "about.pr3": "احترام اختلاف العلماء — أنت تختار طريقة الحساب والمذهب.",
-      "about.pr4": "للجميع — على كل هاتف وجهاز لوحي وحاسوب، وبسبع لغات.",
+      "about.pr4": "للجميع — على كل هاتف وجهاز لوحي وحاسوب، وبثماني لغات.",
       "about.duaTitle": "طلب صغير",
       "about.dua": "نرجو أن يكون سلام ستريت صدقة جارية يستمر أجرها لكل من ينتفع به. إن نفعك، فلا تنسَ إبراهيم وعائلتنا من دعائك.",
       "updates.comingTitle": "القادم",
@@ -3097,6 +3097,7 @@
     { code: "id", name: "Bahasa Indonesia", dir: "ltr", draft: true },
     { code: "tr", name: "Türkçe", dir: "ltr", draft: true },
     { code: "fr", name: "Français", dir: "ltr", draft: true },
+    { code: "ru", name: "Русский", dir: "ltr", draft: true },
   ];
   function langInfo(code) {
     for (var i = 0; i < LANGS.length; i++) if (LANGS[i].code === code) return LANGS[i];

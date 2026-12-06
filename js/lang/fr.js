@@ -567,7 +567,7 @@ SS.i18n.register("fr", {
 "about.pr1": "Des sources authentiques — chaque verset, hadith et invocation indique sa provenance.",
 "about.pr2": "La vie privée d'abord — pas de publicité, aucun compte requis. Vos données restent sur votre appareil, sauf si vous choisissez de vous connecter et de synchroniser.",
 "about.pr3": "Le respect des divergences savantes — vous choisissez la méthode de calcul et le madhhab.",
-"about.pr4": "Conçu pour tous — chaque téléphone, tablette et ordinateur, en 7 langues.",
+"about.pr4": "Conçu pour tous — chaque téléphone, tablette et ordinateur, en 8 langues.",
 "about.duaTitle": "Une petite demande",
 "about.dua": "Nous espérons que SalaamStreet deviendra une sadaqa jariya — une aumône dont la récompense continue pour chaque personne qui en profite. S'il vous a aidé, pensez à Ibrahim et à notre famille dans vos invocations.",
 "updates.comingTitle": "À venir",

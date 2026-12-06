@@ -351,7 +351,7 @@
     });
   }
 
-  var LANGS = { en: "English", ar: "Arabic", ur: "Urdu", bn: "Bengali", id: "Indonesian", tr: "Turkish", fr: "French" };
+  var LANGS = { en: "English", ar: "Arabic", ur: "Urdu", bn: "Bengali", id: "Indonesian", tr: "Turkish", fr: "French", ru: "Russian" };
   /** 3.0.6: "How did you hear about SalaamStreet?" — answers (js/heard.js), most first. */
   var HEARD = { search: "Google / search", friend: "Friend or family", mosque: "Mosque / MSA", instagram: "Instagram", tiktok: "TikTok",
     youtube: "YouTube", whatsapp: "WhatsApp", appstore: "App Store", ai: "ChatGPT / AI", other: "Somewhere else", skip: "Skipped" };

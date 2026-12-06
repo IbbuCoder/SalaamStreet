@@ -39,7 +39,7 @@
      weighted by the page each surah starts on in the 604-page Madani mushaf. */
   var TEXT_MB = {
     "quran-uthmani": 1.4, "en.transliteration": 0.9, "en.sahih": 0.8, "ur.jalandhry": 1.3, "id.indonesian": 0.9,
-    "tr.diyanet": 0.8, "bn.bengali": 2.2, "fr.hamidullah": 0.9, "ms.basmeih": 0.9, "es.cortes": 0.8, "de.bubenheim": 0.9,
+    "tr.diyanet": 0.8, "bn.bengali": 2.2, "fr.hamidullah": 0.9, "ru.kuliev": 1.4, "ms.basmeih": 0.9, "es.cortes": 0.8, "de.bubenheim": 0.9,
   };
   var TAFSIR_MB = 16;
   var SEC_PER_PAGE = { "ar.alafasy": 105, "ar.husary": 130, "ar.abdulbasitmurattal": 150, "ar.minshawi": 135 };
