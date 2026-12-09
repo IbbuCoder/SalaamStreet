@@ -326,8 +326,7 @@
       ['Games', 'matching game math practice formulas drills', 'games'],
       ['Quiz', 'test practice timed mistakes retry', 'test'],
       ['Bookmarks', 'saved bookmarks', 'saved'],
-      ['Printable review sheet', 'print review sheet cheat sheet pdf', 'sheet'],
-      ['Share a notebook', 'notebooklm share link', 'share']].forEach(function (p) {
+      ['Printable review sheet', 'print review sheet cheat sheet pdf', 'sheet']].forEach(function (p) {
       items.push({ kind: 'Page', title: p[0], text: p[1], go: function () { location.hash = p[2]; } });
     });
     items.forEach(function (it) { it.hay = cleanText(it.title + ' ' + it.text); it.head = cleanText(it.title); });
@@ -473,8 +472,8 @@
   function route(first) {
     var id = location.hash.slice(1) || 'home';
     // salaamstreet.com/finals: PE / Health is the only class, so the class picker and
-    // the account pages aren't used. Their addresses open Home instead.
-    if (/^(pick(\/.*)?|class\/.*|classes|core|encore|account|messages|mine)$/.test(id)) {
+    // the account and Share a notebook pages aren't used. Their addresses open Home instead.
+    if (/^(pick(\/.*)?|class\/.*|classes|core|encore|account|messages|mine|share)$/.test(id)) {
       setClass(ONLY_CLASS);
       history.replaceState(null, '', '#home');
       id = 'home';
