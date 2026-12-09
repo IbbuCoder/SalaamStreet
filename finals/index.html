@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NVHS Finals: PE / Health final study guide</title>
+<meta name="description" content="Lessons, flashcards and quizzes for the Neuqua Valley 9th grade PE / Health final.">
+<meta name="theme-color" id="theme-color" content="#0c0d0f">
+<!-- Add to Home Screen: the app is called NVHS Finals -->
+<meta name="application-name" content="NVHS Finals">
+<meta name="apple-mobile-web-app-title" content="NVHS Finals">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="./img/apple-touch-icon.png">
+<link rel="icon" href="./img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="./img/favicon-16.png" sizes="16x16" type="image/png">
+<link rel="icon" id="icon-svg" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23c4122f'/%3E%3Cpath d='M9 6h15v5H14v4h8v5h-8v6H9z' fill='%23fff'/%3E%3C/svg%3E">
+<script>
+// Applies saved look settings before the page draws, so there is no flash.
+// Dark mode is the default; Settings can switch it off.
+try {
+  var s = (JSON.parse(localStorage.getItem('finals-v1')) || {}).settings || {}, r = document.documentElement;
+  var t = s.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : (s.theme || 'dark');
+  r.dataset.theme = t;
+  if (s.size) r.dataset.size = s.size;
+  if (s.density) r.dataset.density = s.density;
+  if (s.simple === 'on') r.setAttribute('data-simple', '');
+} catch (e) { document.documentElement.dataset.theme = 'dark'; }
+// The app manifest (for Add to Home Screen) only works on a real web address,
+// so it isn't added when the file is opened straight from a computer.
+if (/^https?:$/.test(location.protocol)) {
+  var m = document.createElement('link'); m.rel = 'manifest'; m.href = './manifest.webmanifest'; document.head.appendChild(m);
+}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Oswald:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="./css/style.css">
+<!-- salaamstreet.com/finals: PE / Health is the only class, so there is no class to change to. -->
+<style>#class-chip, .class-switch { display: none !important; }</style>
+</head>
+<body>
+
+<svg width="0" height="0" class="sprite" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 32 32">
+    <rect width="32" height="32" rx="6" fill="var(--accent)"/>
+    <path d="M9 6h15v5H14v4h8v5h-8v6H9z" fill="var(--on-accent)"/>
+  </symbol>
+  <symbol id="t-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="t-units" viewBox="0 0 24 24"><path d="M4 5h3M10 5h10M4 12h3M10 12h10M4 19h3M10 19h10" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
+  <symbol id="t-cards" viewBox="0 0 24 24"><path d="M3 7h14v13H3zM7 7V4h14v13h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="t-test" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 12l2.500 2.500L15.500 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="t-games" viewBox="0 0 24 24"><path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4c-1.500 0-2.500-1-3.500-2h-5C8.500 16 7.500 17 6 17a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4zM7 10v4M5 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="15.500" cy="11.500" r="1.200" fill="currentColor"/><circle cx="18" cy="13.500" r="1.200" fill="currentColor"/></symbol>
+  <symbol id="t-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19" cy="12" r="2.2" fill="currentColor"/></symbol>
+  <symbol id="i-feedback" viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M12 7.5v4M12 13.2v.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-5-6 5z" fill="currentColor" fill-opacity="var(--bm-fill, 0)" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500" fill="none" stroke="currentColor" stroke-width="2.400"/><path d="M15.500 15.500L21 21" fill="none" stroke="currentColor" stroke-width="2.400"/></symbol>
+  <!-- Body composition method icons (PE / Health, from the PE Midterm app) -->
+  <symbol id="i-hydro" viewBox="0 0 48 48">
+    <path d="M6 8v34h36V8" fill="none" stroke="currentColor" stroke-width="2.5"/>
+    <path d="M6 18q4.500-3 9 0t9 0 9 0 9 0" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="24" cy="24" r="3.500" fill="currentColor"/>
+    <path d="M24 28v8M18 31h12M24 36l-4 4M24 36l4 4" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-dxa" viewBox="0 0 48 48">
+    <path d="M4 38h40M8 38v6M40 38v6" fill="none" stroke="currentColor" stroke-width="2.500"/>
+    <path d="M10 33h24" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="39" cy="32" r="3.500" fill="currentColor"/>
+    <path d="M14 6h20v5H14z" fill="currentColor"/>
+    <path d="M21 11l-4 17M27 11l4 17" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2.500"/>
+  </symbol>
+  <symbol id="i-bodpod" viewBox="0 0 48 48">
+    <path d="M24 4c10 0 16 10 16 21 0 9-6 15-16 15S8 34 8 25C8 14 14 4 24 4z" fill="none" stroke="currentColor" stroke-width="2.500"/>
+    <path d="M24 12c5 0 8 6 8 13 0 5-3 7-8 7s-8-2-8-7c0-7 3-13 8-13z" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M14 44h20" stroke="currentColor" stroke-width="3"/>
+  </symbol>
+  <symbol id="i-bia" viewBox="0 0 48 48">
+    <circle cx="24" cy="8" r="4.500" fill="currentColor"/>
+    <path d="M24 14v16M24 30l-7 14M24 30l7 14M10 19l14-2 14 2" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"/>
+    <path d="M8 26l5 3-4 3 6 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M40 26l-5 3 4 3-6 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-skinfold" viewBox="0 0 48 48">
+    <path d="M4 40c8 0 12-2 15-10 2-5 8-5 10 0 3 8 7 10 15 10" fill="none" stroke="currentColor" stroke-width="2.500"/>
+    <path d="M14 26V6h6M34 26V6h-6" fill="none" stroke="currentColor" stroke-width="2.500"/>
+    <path d="M14 26l4 3M34 26l-4 3M10 6h28" fill="none" stroke="currentColor" stroke-width="2.500"/>
+  </symbol>
+</svg>
+
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#home" aria-label="Finals study guide, Home"><svg class="brand-logo" aria-hidden="true"><use href="#i-logo"></use></svg><span data-site-title>Finals</span></a>
+    <nav id="nav" class="nav" aria-label="Main">
+      <a href="#home">Home</a>
+      <a href="#units">Lessons</a>
+      <a href="#flashcards">Flashcards</a>
+      <a href="#test">Quiz</a>
+      <a href="#games">Games</a>
+      <a href="#more">More<i class="unread-dot" data-unread hidden><span class="vh">New message</span></i></a>
+    </nav>
+    <a class="class-chip" id="class-chip" href="#pick" aria-label="Change class" hidden><span class="class-chip-name" id="class-chip-name"></span><span class="class-chip-change">Change</span></a>
+    <button type="button" class="icon-btn" id="search-btn" aria-label="Search the notes"><svg aria-hidden="true"><use href="#i-search"></use></svg></button>
+    <button type="button" class="dumb-btn" id="dumb-btn" aria-pressed="false">Simple words</button>
+    <button class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
+  </div>
+</header>
+
+<!-- NOT FINISHED NOTICE: shown while notFinished is true in js/config.js -->
+<div class="wip-strip" id="wip-strip" hidden>
+  <div class="wip-strip-in"><span>This site is still being built.</span>
+  <button type="button" class="wip-more" id="wip-more">Read more</button></div>
+</div>
+<!-- Shown on a class that isn't filled: true in data/subjects.js -->
+<div class="wip-class" id="wip-class" hidden></div>
+
+<noscript><p class="noscript">This study site needs JavaScript. Turn it on in your browser, then reload.</p></noscript>
+
+<main id="main">
+
+<!-- HOME -->
+<section class="view" id="view-home" data-title="Home">
+  <div class="wrap">
+    <p class="greeting" id="greeting" hidden></p>
+
+    <!-- Shown until a class is picked -->
+    <div id="home-pick" hidden>
+      <h1 class="home-title" tabindex="-1"><span data-site-title>Finals</span> <span>Pick a class</span></h1>
+      <p class="pick-lead">Core is your main classes. Encore is your electives.</p>
+      <div class="home-links">
+        <a class="big-link solid" href="#pick/core"><strong>Core</strong><span data-class-names="core"></span></a>
+        <a class="big-link" href="#pick/encore"><strong>Encore</strong><span data-class-names="encore"></span></a>
+      </div>
+    </div>
+
+    <!-- Shown once a class is picked -->
+    <div id="home-class" hidden>
+      <h1 class="home-title" tabindex="-1"><span id="home-class-name"></span></h1>
+      <p class="online-line" id="home-online" hidden></p>
+      <a class="link-btn class-switch" href="#pick">Change class</a>
+      <div class="board" id="board"></div>
+      <section class="plan" id="home-plan" aria-label="Study plan" hidden></section>
+      <div class="main-three">
+        <a class="main-btn" href="#units"><svg aria-hidden="true"><use href="#t-units"></use></svg><strong>Lessons</strong><span id="home-lessons"></span></a>
+        <a class="main-btn" href="#flashcards"><svg aria-hidden="true"><use href="#t-cards"></use></svg><strong>Flashcards</strong><span id="home-flash"></span></a>
+        <a class="main-btn" href="#test"><svg aria-hidden="true"><use href="#t-test"></use></svg><strong>Quiz</strong><span id="home-test"></span></a>
+      </div>
+      <button type="button" class="big-link solid study-link" id="home-study-btn" data-quick="study"><strong id="home-study"></strong><span id="home-study-note"></span></button>
+      <button type="button" class="ask-bar" id="home-ask"><svg aria-hidden="true"><use href="#i-search"></use></svg><span>Search the lessons, cards and questions</span></button>
+      <a class="games-bar" href="#games"><svg aria-hidden="true"><use href="#t-games"></use></svg><b>Games</b><span>Matching game and math practice</span></a>
+    </div>
+  </div>
+</section>
+
+<!-- WHAT DO YOU WANT TO STUDY? (shown every time the site opens; #pick, #pick/core, #pick/encore) -->
+<section class="view" id="view-pick" data-title="What do you want to study?">
+  <div class="wrap narrow">
+    <div id="pick-root"></div>
+  </div>
+</section>
+
+<!-- CLASSES (also #core and #encore) -->
+<section class="view" id="view-classes" data-title="Classes">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1" id="classes-title">Classes</h1></header>
+    <div id="classes-root"></div>
+  </div>
+</section>
+
+<!-- UNITS -->
+<section class="view" id="view-units" data-title="Lessons">
+  <div class="wrap narrow">
+    <header class="unit-head"><h1 tabindex="-1" id="units-title">Lessons</h1></header>
+    <div class="unit-list" id="unit-list"></div>
+  </div>
+</section>
+
+<!-- ONE UNIT (#u1, #u2, ...) -->
+<section class="view unit" id="view-unit" data-title="Lesson">
+  <div class="wrap">
+    <a class="back-link" href="#units">All lessons</a>
+    <header class="unit-head"><span class="unit-num" id="unit-num"></span><h1 tabindex="-1" id="unit-title"></h1></header>
+    <div class="jump" id="unit-jump"></div>
+    <div id="unit-body"></div>
+    <nav class="pager" id="unit-pager" aria-label="Unit"></nav>
+  </div>
+</section>
+
+<!-- FLASHCARDS -->
+<section class="view" id="view-flashcards" data-title="Flashcards">
+  <div class="wrap narrow">
+    <header class="unit-head"><h1 tabindex="-1">Flashcards</h1></header>
+    <div class="seg wrapy" id="flash-units" role="group" aria-label="Pick a unit"></div>
+    <div class="seg flash-pile" id="flash-pile" role="group" aria-label="Pick a pile">
+      <button type="button" data-pile="all"></button>
+      <button type="button" data-pile="learning"></button>
+    </div>
+    <div class="flash-progress" style="margin-top:12px"><span id="flash-known"></span><span class="pct"><i id="flash-bar"></i></span></div>
+    <div class="flash-stage">
+      <button class="card" id="card" aria-label="Flip card">
+        <span class="card-in">
+          <span class="face front"><span class="card-tag" id="card-tag-f"></span><span class="card-text" id="card-front"></span><span class="card-simple simple" id="card-simple-f"></span></span>
+          <span class="face back"><span class="card-tag" id="card-tag-b"></span><span class="card-text" id="card-back"></span><span class="card-simple simple" id="card-simple-b"></span></span>
+        </span>
+      </button>
+    </div>
+    <div class="flash-mark">
+      <button class="btn" id="card-learning">Still learning</button>
+      <button class="btn solid" id="card-known">Got it</button>
+    </div>
+    <div class="flash-bar">
+      <button class="btn" id="card-prev">Back</button>
+      <span class="count" id="card-count" aria-live="polite"></span>
+      <button class="btn" id="card-next">Next</button>
+    </div>
+    <div class="flash-sub">
+      <button class="btn ghost" id="card-shuffle">Shuffle</button>
+      <button class="btn ghost" id="card-order">In order</button>
+    </div>
+  </div>
+</section>
+
+<!-- PRACTICE TEST -->
+<section class="view" id="view-test" data-title="Quiz">
+  <div class="wrap narrow">
+    <header class="unit-head"><h1 tabindex="-1">Quiz</h1></header>
+    <div id="test-root"></div>
+  </div>
+</section>
+
+<!-- BOOKMARKS -->
+<section class="view" id="view-saved" data-title="Bookmarks">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1">Bookmarks</h1></header>
+    <p class="note">Note sections and test questions you bookmarked. They stay on this device, even if you clear your progress.</p>
+    <div id="saved-root"></div>
+  </div>
+</section>
+
+<!-- WEAK SPOTS -->
+<section class="view" id="view-weak" data-title="What to study next">
+  <div class="wrap narrow">
+    <a class="back-link" href="#test">Quiz</a>
+    <header class="unit-head"><h1 tabindex="-1">What to study next</h1></header>
+    <div id="weak-root"></div>
+  </div>
+</section>
+
+<!-- REVIEW SHEET -->
+<section class="view" id="view-sheet" data-title="Review sheet">
+  <div class="wrap">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head sheet-head"><h1 tabindex="-1">Review sheet</h1><button type="button" class="btn solid" data-print>Print</button></header>
+    <p class="note sheet-intro">Every flashcard, grouped by unit. Print it or save it as a PDF from the print screen.</p>
+    <div id="sheet-root"></div>
+  </div>
+</section>
+
+<!-- FORMULA DRILLS -->
+<section class="view" id="view-drills" data-title="Math practice">
+  <div class="wrap narrow">
+    <a class="back-link" href="#games">Games</a>
+    <header class="unit-head"><h1 tabindex="-1">Math practice</h1></header>
+    <p class="note">New numbers every time. Type the answer, then check it.</p>
+    <div id="drill-root"></div>
+  </div>
+</section>
+
+<!-- MATCHING GAME -->
+<section class="view" id="view-match" data-title="Matching game">
+  <div class="wrap">
+    <a class="back-link" href="#games">Games</a>
+    <header class="unit-head"><h1 tabindex="-1">Matching game</h1></header>
+    <div id="match-root"></div>
+  </div>
+</section>
+
+<!-- GAMES -->
+<section class="view" id="view-games" data-title="Games">
+  <div class="wrap narrow">
+    <header class="unit-head"><h1 tabindex="-1">Games</h1></header>
+    <div class="more-list" id="games-root"></div>
+  </div>
+</section>
+
+<!-- SHARE A NOTEBOOK -->
+<section class="view" id="view-share" data-title="Share a notebook">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1">Share a notebook</h1></header>
+    <p class="note" style="margin-top:14px">Made a NotebookLM notebook from your own class notes? Share it here. The site's owner will look at it and use it to help build the lessons for that class.</p>
+    <div class="nb-explain">
+      <p><b>What's a NotebookLM?</b> It's a free Google tool that holds a class's notes, slides and assignments in one place.</p>
+      <p><b>Why we ask:</b> we use shared notebooks as the source material to build real lessons, flashcards and quizzes. The more classes people share, the faster they get filled in.</p>
+    </div>
+    <h2 class="set-group">How to share</h2>
+    <ol class="numbered">
+      <li>Open your class notebook in NotebookLM.</li>
+      <li>Tap Share (top right) and set general access to "Anyone with the link".</li>
+      <li>Copy the link and paste it below.</li>
+      <li>Only share notebooks made from your own notes. No teacher tests or answer keys, and keep names and personal info out.</li>
+    </ol>
+    <h2 class="set-group">Notebook</h2>
+    <form class="share-form" id="share-form" novalidate>
+      <p class="as-line" id="sh-as" hidden></p>
+      <p class="note login-hint" id="sh-login-hint" hidden></p>
+      <div class="set-row" id="sh-name-row">
+        <label class="set-label" for="sh-name">Your name</label>
+        <p class="note">Only the site's admin sees this.</p>
+        <input class="text-input" id="sh-name" type="text" maxlength="60" autocomplete="name" aria-describedby="sh-name-error">
+        <p class="field-error" id="sh-name-error" hidden></p>
+      </div>
+      <div class="set-row">
+        <label class="set-label" for="sh-class">Class</label>
+        <input class="text-input" id="sh-class" type="text" maxlength="40" autocomplete="off" placeholder="Which class is this for?" aria-describedby="sh-class-error">
+        <p class="field-error" id="sh-class-error" hidden></p>
+      </div>
+      <div class="set-row">
+        <label class="set-label" for="sh-url">Link</label>
+        <p class="note">The share link from NotebookLM. It starts with https://notebook.google.com/ (or https://notebooklm.google.com/).</p>
+        <input class="text-input" id="sh-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://notebook.google.com/notebook/23faf934-5205-425c-bc49-4f46ff00d44d?authuser=1" aria-describedby="sh-url-error">
+        <p class="field-error" id="sh-url-error" hidden></p>
+      </div>
+      <ul class="form-notes">
+        <li>Share it so anyone with the link can view.</li>
+        <li>Don't include other students' work or grades.</li>
+      </ul>
+      <div class="test-actions"><button type="submit" class="btn solid" id="sh-send">Send notebook</button></div>
+      <div class="form-result" id="sh-result" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section class="view" id="view-settings" data-title="Settings">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1">Settings</h1></header>
+
+    <div class="set-row">
+      <label class="set-label" for="set-student">Your name</label>
+      <p class="note">Optional. Fills in the Feedback and Share a notebook forms for you. Only the site's admin ever sees it.</p>
+      <input class="text-input" id="set-student" type="text" maxlength="60" autocomplete="name" placeholder="First and last name">
+    </div>
+    <div class="set-row">
+      <span class="set-label">Dark mode</span>
+      <div class="seg" data-set="theme">
+        <button type="button" data-val="light">Off</button>
+        <button type="button" data-val="dark">On</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Text size</span>
+      <div class="seg" data-set="size">
+        <button type="button" data-val="normal">Normal</button>
+        <button type="button" data-val="large">Large</button>
+        <button type="button" data-val="xl">Extra large</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Spacing</span>
+      <p class="note">Roomy has bigger buttons and more space. Compact fits more on the screen.</p>
+      <div class="seg" data-set="density">
+        <button type="button" data-val="comfy">Roomy</button>
+        <button type="button" data-val="compact">Compact</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Simple words</span>
+      <p class="note">Adds an easy-to-read note under the lessons and flashcards.</p>
+      <div class="seg" data-set="simple">
+        <button type="button" data-val="off">Off</button>
+        <button type="button" data-val="on">On</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Backup</span>
+      <p class="note">Your progress is only saved on this device. Save a backup file to move it to another device.</p>
+      <div class="test-actions">
+        <button type="button" class="btn" id="backup-save">Save backup</button>
+        <label class="btn file-btn">Load backup<input type="file" id="backup-load" accept=".json,application/json"></label>
+      </div>
+    </div>
+    <div class="set-row">
+      <span class="set-label">Clear progress</span>
+      <p class="note">Erases your scores and flashcard marks. Bookmarks stay.</p>
+      <div class="test-actions">
+        <button type="button" class="btn" id="clear-all">This class</button>
+        <button type="button" class="btn" id="clear-every">Every class</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- MORE (phone tab) -->
+<section class="view" id="view-more" data-title="More">
+  <div class="wrap narrow">
+    <header class="unit-head"><h1 tabindex="-1">More</h1></header>
+    <!-- Log in and Sign up, or Hi name, Messages (with the unread dot) and Log out. Filled by main.js -->
+    <div class="acct-strip more-strip" data-acct-strip></div>
+    <nav class="more-list" aria-label="More pages">
+      <a href="#account" data-needs-login hidden><b data-account-title>Log in</b><span data-account-note>Optional. See what happened to things you shared and message the site's owner</span></a>
+      <a href="#messages" data-needs-login hidden><b>Messages<i class="unread-dot" data-unread hidden><span class="vh">New message</span></i></b><span>Chat with the site's owner</span></a>
+      <a href="#mine" data-needs-login hidden><b>My submissions</b><span>Notebooks and feedback you sent, and what happened to them</span></a>
+      <a href="#games"><b>Games</b><span>Matching game and math practice</span></a>
+      <a href="#saved"><b>Bookmarks</b><span>Lessons and questions you saved</span></a>
+      <a href="#sheet"><b>Printable review sheet</b><span>Every flashcard on a few pages</span></a>
+      <a href="#settings"><b>Settings</b><span>Dark mode, text size, spacing, simple words, backup</span></a>
+      <a class="more-feedback" href="#feedback"><b>Send feedback</b><span>Report a problem, a wrong answer or an idea</span></a>
+      <a href="#share"><b>Share a notebook</b><span>Send your NotebookLM notebook to the site's owner</span></a>
+      <a href="#install"><b>Add to Home Screen</b><span>Put NVHS Finals on your phone like an app</span></a>
+    </nav>
+  </div>
+</section>
+
+<!-- FEEDBACK -->
+<section class="view" id="view-feedback" data-title="Feedback">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1">Feedback</h1></header>
+    <p class="note" style="margin-top:14px">Report a bug, a wrong answer or an idea. Only the site's admin sees your name.</p>
+    <form class="share-form" id="feedback-form" novalidate>
+      <p class="as-line" id="fb-as" hidden></p>
+      <div class="set-row" id="fb-name-row">
+        <label class="set-label" for="fb-name">Your name</label>
+        <p class="note">Only the site's admin sees this.</p>
+        <input class="text-input" id="fb-name" type="text" maxlength="60" autocomplete="name" aria-describedby="fb-name-error">
+        <p class="field-error" id="fb-name-error" hidden></p>
+      </div>
+      <div class="set-row">
+        <span class="set-label" id="fb-kind-label">What is it about?</span>
+        <div class="seg wrap-seg" id="fb-kind" role="group" aria-labelledby="fb-kind-label">
+          <button type="button" data-kind="bug">Bug</button>
+          <button type="button" data-kind="wrong-answer">Wrong answer</button>
+          <button type="button" data-kind="idea">Idea</button>
+          <button type="button" data-kind="other">Other</button>
+        </div>
+        <p class="field-error" id="fb-kind-error" hidden></p>
+      </div>
+      <div class="set-row">
+        <label class="set-label" for="fb-class">Class</label>
+        <p class="note">Optional.</p>
+        <select class="text-input" id="fb-class"></select>
+      </div>
+      <div class="set-row">
+        <label class="set-label" for="fb-message">Message</label>
+        <p class="note">Don't include names or personal info.</p>
+        <textarea class="text-input" id="fb-message" maxlength="1000" rows="5" aria-describedby="fb-message-error"></textarea>
+        <p class="field-error" id="fb-message-error" hidden></p>
+      </div>
+      <div class="test-actions"><button type="submit" class="btn solid">Send feedback</button></div>
+      <div class="form-result" id="fb-result" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</section>
+
+<!-- ACCOUNT (optional: the database's own username + PIN login) -->
+<section class="view" id="view-account" data-title="Account">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1" id="account-title">Log in</h1></header>
+    <div id="account-root"></div>
+  </div>
+</section>
+
+<!-- MESSAGES (needs an account) -->
+<section class="view" id="view-messages" data-title="Messages">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1">Messages</h1></header>
+    <div id="messages-root"></div>
+  </div>
+</section>
+
+<!-- MY SUBMISSIONS (needs an account) -->
+<section class="view" id="view-mine" data-title="My submissions">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1">My submissions</h1></header>
+    <div id="mine-root"></div>
+  </div>
+</section>
+
+<!-- ADD TO HOME SCREEN -->
+<section class="view" id="view-install" data-title="Add to Home Screen">
+  <div class="wrap narrow">
+    <a class="back-link" href="#more">More</a>
+    <header class="unit-head"><h1 tabindex="-1">Add to Home Screen</h1></header>
+    <p class="note" style="margin-top:14px">Put NVHS Finals on your phone's home screen. It opens full screen, like an app, and it's free.</p>
+    <p class="as-line" id="install-done" hidden>You're already using NVHS Finals from your home screen.</p>
+    <div class="test-actions" id="install-now-row" hidden><button type="button" class="btn solid" data-install-now>Install NVHS Finals</button></div>
+    <h2 class="set-group">iPhone or iPad (Safari)</h2>
+    <ol class="numbered">
+      <li>Tap Share (the square with an arrow pointing up).</li>
+      <li>Tap Add to Home Screen.</li>
+      <li>Tap Add.</li>
+    </ol>
+    <h2 class="set-group">Android (Chrome)</h2>
+    <ol class="numbered">
+      <li>Tap Install when it shows up, or open the browser menu (three dots).</li>
+      <li>Tap Install app or Add to Home screen.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- NOT FOUND -->
+<section class="view" id="view-404" data-title="Page not found">
+  <div class="wrap narrow">
+    <header class="unit-head"><h1 tabindex="-1">Page not found</h1></header>
+    <p class="note" style="margin-top:14px">That link doesn't go to anything on this site. It may be old or mistyped.</p>
+    <p class="nf-links"><a class="btn solid" href="#home">Go to Home</a></p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot"><div class="wrap"><p>Made by students. Not an official school site. Progress saves on this device only.</p>
+  <div class="foot-btns"><a class="btn" href="#share">Share a notebook</a><a class="btn" href="#feedback">Send feedback</a></div></div></footer>
+
+<!-- Install tip: phones only, from the second visit, never once installed. Closing it is for good. -->
+<div class="install-tip" id="install-tip" role="region" aria-label="Add to Home Screen" hidden>
+  <p class="install-tip-text" id="install-tip-text"></p>
+  <button type="button" class="btn solid install-tip-go" data-install-now hidden>Install</button>
+  <button type="button" class="install-tip-x" id="install-tip-x" aria-label="Close and don't show this again">&times;</button>
+</div>
+
+<nav class="tabbar" aria-label="App">
+  <a href="#home" data-tab="home"><svg aria-hidden="true"><use href="#t-home"></use></svg>Home</a>
+  <a href="#units" data-tab="units"><svg aria-hidden="true"><use href="#t-units"></use></svg>Lessons</a>
+  <a href="#flashcards" data-tab="flashcards"><svg aria-hidden="true"><use href="#t-cards"></use></svg>Flashcards</a>
+  <a href="#test" data-tab="test"><svg aria-hidden="true"><use href="#t-test"></use></svg>Quiz</a>
+  <a href="#more" data-tab="more"><svg aria-hidden="true"><use href="#t-more"></use></svg>More<i class="unread-dot" data-unread hidden><span class="vh">New message</span></i></a>
+</nav>
+
+<dialog class="search" id="search" aria-label="Search">
+  <div class="search-top">
+    <input class="text-input" id="search-input" type="search" placeholder="Search notes, cards and questions" autocomplete="off" aria-label="Search the notes, flashcards and questions">
+    <button type="button" class="btn ghost" id="search-close">Close</button>
+  </div>
+  <div class="search-results" id="search-results"></div>
+</dialog>
+
+
+<!-- NOT FINISHED POPUP: opens every time the site loads while notFinished is true in js/config.js -->
+<dialog class="welcome wip-pop" id="wip-pop" aria-labelledby="wip-title">
+  <div class="welcome-in">
+    <p class="wip-badge">Not finished yet</p>
+    <h2 id="wip-title">This site is still being built</h2>
+    <p class="welcome-lead">Thanks for checking it out! This is an early version, so not everything is finished yet.</p>
+    <ul class="wip-list">
+      <li><strong>PE / Health</strong> is the finished example. It shows what every class will look like.</li>
+      <li>The other classes are <strong>not filled in yet</strong>. They're empty for now and will get real lessons, flashcards and quizzes. Sharing a NotebookLM for a class helps fill it in.</li>
+      <li>Some things may still change or have mistakes. If you see one, use <strong>Send feedback</strong> under More.</li>
+    </ul>
+    <p class="note">Made by students. Not an official school site.</p>
+    <div class="welcome-actions"><button type="button" class="btn solid wip-ok" id="wip-ok">Got it, show me the site</button></div>
+  </div>
+</dialog>
+
+<!-- Shown once per class per device when someone opens a class that isn't filled in yet. -->
+<dialog class="welcome nb-pop" id="nb-pop" aria-labelledby="nb-pop-title">
+  <div class="welcome-in">
+    <p class="wip-badge" id="nb-pop-class"></p>
+    <h2 id="nb-pop-title">This class isn't filled in yet</h2>
+    <h3 class="nb-pop-h">What's a NotebookLM?</h3>
+    <p>It's a free Google tool that holds a class's notes, slides and assignments in one place. If you use one for this class, you can share it with us.</p>
+    <h3 class="nb-pop-h">Why we ask</h3>
+    <p>We use shared notebooks as the source material to build real lessons, flashcards and quizzes for this class. The more classes people share, the faster it gets filled in.</p>
+    <h3 class="nb-pop-h">How to share</h3>
+    <p>Open your notebook, choose Share, set it so anyone with the link can view, and paste the link here. Please don't include other students' work or grades. Only the site owner sees what you share.</p>
+    <div class="welcome-actions">
+      <button type="button" class="btn ghost" id="nb-pop-later">Maybe later</button>
+      <button type="button" class="btn solid" id="nb-pop-share">Share a notebook</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="./js/registry.js"></script>
+<script src="./js/config.js"></script>
+<script src="./data/subjects.js"></script>
+<!-- Supabase: optional accounts, messages, notebook and feedback forms, and usage counts. Shared notebooks are admin-only. If the CDN can't load (offline), the rest of the site still works. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="./supabase/config.js"></script>
+<script src="./supabase/client.js"></script>
+<script src="./js/main.js"></script>
+</body>
+</html>
