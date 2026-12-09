@@ -3244,3 +3244,190 @@ begin
     end if;
 end;
 $$;
+
+-- ════════════════════════════════════════════════════════════════════════
+--  Finals analytics — the PE / Health final study site at /finals
+--  /finals (finals/js/stats.js) sends what happens on it in small batches:
+--  visits, pages, lessons, flashcards, quiz answers and scores, games and
+--  time on screen. Each device has a random id made on that device (no name,
+--  no account, no IP address is stored). Devices that send Do Not Track or
+--  Global Privacy Control, and devices an admin marked "don't count" (on the
+--  Admin Panel's Finals tab), send nothing. Only finals_log() writes, only
+--  admins read (admin_finals, through the Admin Panel's server). Events older
+--  than 90 days are deleted. Days and hours are in school time (Chicago).
+-- ════════════════════════════════════════════════════════════════════════
+create table if not exists public.finals_events (
+    id       bigint generated always as identity primary key,
+    at       timestamptz not null default now(),
+    day      date not null default (now() at time zone 'America/Chicago')::date,
+    device   text not null check (device ~ '^[a-z0-9]{8,40}$'),
+    session  text not null check (session ~ '^[a-z0-9]{8,40}$'),
+    kind     text not null check (kind in ('visit', 'page', 'answer', 'card', 'quiz_start', 'quiz_done', 'game_start', 'game_done', 'time')),
+    page     text check (page ~ '^[a-z0-9_-]{1,40}$'),
+    unit     smallint check (unit between 0 and 99),
+    ref      text check (char_length(ref) <= 300),
+    ok       boolean,
+    num      integer check (num between 0 and 100000),
+    total    integer check (total between 0 and 1000),
+    info     jsonb
+);
+create index if not exists finals_events_at on public.finals_events (at);
+create index if not exists finals_events_device_day on public.finals_events (device, day);
+alter table public.finals_events enable row level security;
+-- No policies on purpose: only finals_log() writes, only admins read (through admin_finals).
+
+/** /finals sends up to 60 events at a time. Anything that doesn't fit is dropped, never an error. */
+create or replace function public.finals_log(p_device text, p_session text, p_events jsonb)
+returns void language plpgsql volatile security definer set search_path = public as $$
+declare today date := (now() at time zone 'America/Chicago')::date; e jsonb; k text; pg text; info jsonb;
+begin
+    if p_device is null or p_device !~ '^[a-z0-9]{8,40}$' or p_session is null or p_session !~ '^[a-z0-9]{8,40}$' then
+        raise exception 'bad device' using errcode = '22023';
+    end if;
+    if p_events is null or jsonb_typeof(p_events) <> 'array' or jsonb_array_length(p_events) = 0 then return; end if;
+    if jsonb_array_length(p_events) > 60 then raise exception 'too many events' using errcode = '22023'; end if;
+    -- One device can't flood the table: at most 5000 events a day.
+    if (select count(*) from public.finals_events where device = p_device and day = today) >= 5000 then return; end if;
+    -- The first event of a day clears out events older than 90 days.
+    if not exists (select 1 from public.finals_events where day = today) then
+        delete from public.finals_events where at < now() - interval '90 days';
+    end if;
+    for e in select * from jsonb_array_elements(p_events) loop
+        if jsonb_typeof(e) <> 'object' then continue; end if;
+        k := e->>'k';
+        if k is null or k not in ('visit', 'page', 'answer', 'card', 'quiz_start', 'quiz_done', 'game_start', 'game_done', 'time') then continue; end if;
+        pg := lower(left(e->>'p', 40));
+        if pg !~ '^[a-z0-9_-]{1,40}$' then pg := null; end if;
+        info := null;
+        if k = 'visit' and jsonb_typeof(e->'i') = 'object' then
+            -- Only these, each a short word: where they came from and what they're on.
+            select jsonb_object_agg(key, left(value #>> '{}', 60)) into info
+            from jsonb_each(e->'i') where key in ('ref', 'device', 'os', 'browser', 'app', 'lang') and jsonb_typeof(value) = 'string';
+        end if;
+        insert into public.finals_events (device, session, kind, page, unit, ref, ok, num, total, info)
+        values (p_device, p_session, k, pg,
+            case when jsonb_typeof(e->'u') = 'number' and (e->>'u')::numeric between 0 and 99 then (e->>'u')::numeric::smallint end,
+            case when k = 'answer' then nullif(left(e->>'r', 300), '') end,
+            case when jsonb_typeof(e->'ok') = 'boolean' then (e->>'ok')::boolean end,
+            case when jsonb_typeof(e->'n') = 'number' then least(greatest((e->>'n')::numeric, 0), case when k = 'time' then 600 else 100000 end)::integer end,
+            case when jsonb_typeof(e->'t') = 'number' then least(greatest((e->>'t')::numeric, 0), 1000)::integer end,
+            info);
+    end loop;
+end;
+$$;
+revoke all on function public.finals_log(text, text, jsonb) from public;
+grant execute on function public.finals_log(text, text, jsonb) to anon, authenticated;
+
+/** Everything on the Admin Panel's Finals tab, for the last p_days days (1, 7, 30 or 90). */
+create or replace function public.admin_finals(p_admin uuid, p_days integer default 7)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare tz text := 'America/Chicago'; today date := (now() at time zone 'America/Chicago')::date; since timestamptz; r jsonb;
+begin
+    perform public.admin_require(p_admin);
+    if p_days is null or p_days not in (1, 7, 30, 90) then raise exception 'bad days' using errcode = '22023'; end if;
+    -- 1 = today (school time), otherwise the last p_days days including today.
+    since := ((today - (p_days - 1))::timestamp at time zone tz);
+    with ev as (select * from public.finals_events where at >= since),
+    firsts as (select device, min(at) as first_at from public.finals_events group by device),
+    sess as (
+        select session, min(device) as device, min(at) as started,
+            count(*) filter (where kind = 'page') as pages,
+            coalesce(sum(num) filter (where kind = 'time'), 0) as secs,
+            count(*) filter (where kind = 'answer') as answers,
+            count(*) filter (where kind = 'answer' and ok) as right_n,
+            count(*) filter (where kind = 'quiz_done') as quizzes,
+            max(case when kind = 'quiz_done' and total > 0 then round(num * 100.0 / total) end) as best,
+            (array_agg(info) filter (where kind = 'visit'))[1] as info
+        from ev group by session),
+    quiz as (select page as mode, num, total, (num * 100.0 / nullif(total, 0)) as pct from ev where kind = 'quiz_done' and total > 0)
+    select jsonb_build_object(
+        'at', now(), 'days', p_days, 'since', (select min(at) from public.finals_events),
+        'live', (select count(distinct device) from public.finals_events where at > now() - interval '2 minutes'),
+        'totals', jsonb_build_object(
+            'devices_today', (select count(distinct device) from public.finals_events where day = today),
+            'devices_7d', (select count(distinct device) from public.finals_events where day > today - 7),
+            'devices_30d', (select count(distinct device) from public.finals_events where day > today - 30),
+            'devices_all', (select count(distinct device) from public.finals_events),
+            'sessions_today', (select count(distinct session) from public.finals_events where day = today),
+            'sessions_7d', (select count(distinct session) from public.finals_events where day > today - 7),
+            'new_today', (select count(*) from firsts where (first_at at time zone tz)::date = today),
+            'new_7d', (select count(*) from firsts where (first_at at time zone tz)::date > today - 7)),
+        'range', jsonb_build_object(
+            'devices', (select count(distinct device) from ev),
+            'sessions', (select count(*) from sess),
+            'new_devices', (select count(*) from firsts where first_at >= since),
+            'returning', (select count(*) from (select device from ev group by device having count(distinct day) > 1) x),
+            'page_views', (select count(*) from ev where kind = 'page'),
+            'minutes', (select round(coalesce(sum(secs), 0) / 60.0) from sess),
+            'avg_minutes', (select round(avg(secs) / 60.0, 1) from sess where secs > 0),
+            'avg_pages', (select round(avg(pages), 1) from sess),
+            'one_page', (select count(*) from sess where pages <= 1),
+            'answers', (select count(*) from ev where kind = 'answer'),
+            'right', (select count(*) from ev where kind = 'answer' and ok),
+            'cards', (select count(*) from ev where kind = 'card'),
+            'cards_known', (select count(*) from ev where kind = 'card' and ok),
+            'quizzes_started', (select count(*) from ev where kind = 'quiz_start'),
+            'quizzes_done', (select count(*) from quiz),
+            'avg_score', (select round(avg(pct)) from quiz)),
+        'per_day', (select coalesce(jsonb_agg(jsonb_build_object('day', d::date,
+                'devices', (select count(distinct device) from public.finals_events e where e.day = d::date),
+                'sessions', (select count(distinct session) from public.finals_events e where e.day = d::date),
+                'new', (select count(*) from firsts where (first_at at time zone tz)::date = d::date),
+                'minutes', (select round(coalesce(sum(num), 0) / 60.0) from public.finals_events e where e.day = d::date and e.kind = 'time'),
+                'answers', (select count(*) from public.finals_events e where e.day = d::date and e.kind = 'answer')) order by d), '[]'::jsonb)
+            from generate_series(today - 29, today, interval '1 day') d),
+        'hours', (select coalesce(jsonb_agg(jsonb_build_object('h', h, 'n', (select count(*) from sess where extract(hour from started at time zone tz) = h)) order by h), '[]'::jsonb)
+            from generate_series(0, 23) h),
+        'weekdays', (select coalesce(jsonb_agg(jsonb_build_object('d', d, 'n', (select count(*) from sess where extract(dow from started at time zone tz) = d)) order by d), '[]'::jsonb)
+            from generate_series(0, 6) d),
+        'sources', jsonb_build_object(
+            'ref', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'ref', 'unknown') as k, count(*) as n from sess group by 1 order by 2 desc limit 12) x),
+            'device', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'device', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'os', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'os', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'browser', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'browser', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'app', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'app', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'lang', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'lang', 'unknown') as k, count(*) as n from sess group by 1 order by 2 desc limit 8) x)),
+        'pages', (select coalesce(jsonb_object_agg(page, n), '{}'::jsonb) from (select page, count(*) as n from ev where kind = 'page' and page is not null group by page) x),
+        'units', (select coalesce(jsonb_agg(jsonb_build_object('unit', u, 'opens', opens, 'answers', answers, 'right', right_n,
+                'cards_known', known, 'cards_learning', learning) order by u), '[]'::jsonb)
+            from (select unit as u,
+                    count(*) filter (where kind = 'page' and page = 'unit') as opens,
+                    count(*) filter (where kind = 'answer') as answers,
+                    count(*) filter (where kind = 'answer' and ok) as right_n,
+                    count(*) filter (where kind = 'card' and ok) as known,
+                    count(*) filter (where kind = 'card' and not ok) as learning
+                from ev where unit is not null group by unit) x),
+        'quizzes', jsonb_build_object(
+            'started', (select coalesce(jsonb_object_agg(page, n), '{}'::jsonb) from (select coalesce(page, 'other') as page, count(*) as n from ev where kind = 'quiz_start' group by 1) x),
+            'by_mode', (select coalesce(jsonb_agg(jsonb_build_object('mode', mode, 'done', n, 'avg', a, 'best', b) order by n desc), '[]'::jsonb)
+                from (select coalesce(mode, 'other') as mode, count(*) as n, round(avg(pct)) as a, round(max(pct)) as b from quiz group by 1) x),
+            'buckets', jsonb_build_object(
+                'under_60', (select count(*) from quiz where pct < 60), '60s', (select count(*) from quiz where pct >= 60 and pct < 70),
+                '70s', (select count(*) from quiz where pct >= 70 and pct < 80), '80s', (select count(*) from quiz where pct >= 80 and pct < 90),
+                '90_up', (select count(*) from quiz where pct >= 90))),
+        'questions', (select coalesce(jsonb_agg(jsonb_build_object('q', ref, 'unit', u, 'answers', n, 'misses', m) order by m desc, n desc), '[]'::jsonb)
+            from (select ref, min(unit) as u, count(*) as n, count(*) filter (where not ok) as m
+                from ev where kind = 'answer' and ref is not null group by ref
+                having count(*) filter (where not ok) > 0 order by 4 desc, 3 desc limit 25) x),
+        'games', (select coalesce(jsonb_agg(jsonb_build_object('game', page, 'started', s, 'done', d, 'best_secs', b) order by s desc), '[]'::jsonb)
+            from (select coalesce(page, 'other') as page,
+                    count(*) filter (where kind = 'game_start') as s,
+                    count(*) filter (where kind = 'game_done') as d,
+                    min(num) filter (where kind = 'game_done' and num > 0) as b
+                from ev where kind in ('game_start', 'game_done') group by 1) x),
+        'recent', (select coalesce(jsonb_agg(jsonb_build_object('at', started, 'device', left(device, 6), 'pages', pages, 'minutes', round(secs / 60.0, 1),
+                'answers', answers, 'right', right_n, 'quizzes', quizzes, 'best', best,
+                'kind', info->>'device', 'os', info->>'os', 'ref', info->>'ref', 'app', info->>'app') order by started desc), '[]'::jsonb)
+            from (select * from sess order by started desc limit 40) x)
+    ) into r;
+    return r;
+end;
+$$;
+revoke all on function public.admin_finals(uuid, integer) from public, anon, authenticated;
+do $$
+begin
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+        grant execute on function public.admin_finals(uuid, integer) to service_role;
+    end if;
+end;
+$$;

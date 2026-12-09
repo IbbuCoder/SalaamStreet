@@ -192,6 +192,12 @@ export function createHandler(deps) {
     me: (a) => rpc("admin_hello", { p_admin: a }),
     overview: (a) => rpc("admin_overview", { p_admin: a }),
     analytics: (a) => rpc("admin_analytics", { p_admin: a }),
+    /** The PE / Health final site at /finals: the last 1, 7, 30 or 90 days. */
+    finals: (a, b) => {
+      const days = b.days === undefined ? 7 : int(b.days, 1, 90, "days");
+      if ([1, 7, 30, 90].indexOf(days) === -1) throw new AdminError(400, "bad_request", "Pick 1, 7, 30 or 90 days.");
+      return rpc("admin_finals", { p_admin: a, p_days: days });
+    },
     users: (a, b) => {
       const filter = b.filter === undefined ? "all" : b.filter;
       if (FILTERS.indexOf(filter) === -1) throw new AdminError(400, "bad_request", "Unknown filter.");

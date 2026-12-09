@@ -37,7 +37,7 @@
   var CFG = SS.CONFIG || {};
 
   var TABS = [
-    ["overview", "Overview", "grid"], ["analytics", "Analytics", "chart"], ["users", "Users", "users"], ["flags", "Flags", "info"], ["appeals", "Appeals", "chat"],
+    ["overview", "Overview", "grid"], ["analytics", "Analytics", "chart"], ["finals", "Finals", "target"], ["users", "Users", "users"], ["flags", "Flags", "info"], ["appeals", "Appeals", "chat"],
     ["ai", "AI", "sparkle"], ["msa", "MSA", "mosque"], ["banner", "Banner", "bell"], ["admins", "Admins", "lock"], ["log", "Log", "scroll"],
   ];
   /** The Community Rules' ban reasons (public.ban_reasons(); the person sees them in their own language). */
@@ -58,7 +58,7 @@
     email_block: "Blocked an email", email_unblock: "Unblocked an email", banner_on: "Showed the Home banner", banner_off: "Hid the Home banner",
   };
 
-  var st = { ready: false, me: null, tab: "overview", users: null, q: { search: "", filter: "all" }, log: null, showWords: false, openId: "",
+  var st = { ready: false, me: null, tab: "overview", finDays: 7, fin: null, users: null, q: { search: "", filter: "all" }, log: null, showWords: false, openId: "",
     sel: {}, appeals: "open", timer: 0 };
 
   /* ── Server ───────────────────────────────────────────────────── */
@@ -296,7 +296,7 @@
   /** Overview, Analytics, Flags and Appeals refresh themselves while the page is open — never while you're typing or an account is open. */
   function autoRefresh() {
     clearInterval(st.timer);
-    if (["overview", "analytics", "flags", "appeals"].indexOf(st.tab) === -1) return;
+    if (["overview", "analytics", "finals", "flags", "appeals"].indexOf(st.tab) === -1) return;
     st.timer = setInterval(function () {
       if (SS.currentView() !== "admin") return clearInterval(st.timer);
       var a = document.activeElement, d = $("admin-dialog");
@@ -414,6 +414,121 @@
         card("Moderation", '<dl class="lab-stats">' + stat("Banned now", int(m.banned)) + stat("Blocked emails", int(m.blocked_emails)) +
           stat("Warnings · 7 days", int(m.warnings_7d)) + stat("Agreed to the Rules", int(m.rules_accepted)) + stat("Admins", int(m.admins)) + "</dl>");
     });
+  }
+
+  /* ── Finals: the PE / Health final study site at /finals ────────── */
+  /** What /finals sends (finals/js/stats.js), from public.admin_finals. A random id per device — never a name or account. */
+  var FIN_EXAM = "2026-12-17";
+  var FIN_RANGES = [[1, "Today"], [7, "7 days"], [30, "30 days"], [90, "90 days"]];
+  var FIN_PAGES = { home: "Home", units: "Lessons list", unit: "A lesson", flashcards: "Flashcards", test: "Quiz", weak: "Fix my mistakes", games: "Games",
+    match: "Matching game", drills: "Math practice", more: "More", saved: "Bookmarks", sheet: "Review sheet", settings: "Settings", feedback: "Feedback",
+    install: "Add to Home Screen", "404": "Not found" };
+  var FIN_MODES = { full: "Full quiz", unit: "Unit quiz", timed: "Timed test", mistakes: "Fix my mistakes", daily: "Daily 10", study: "Quick study",
+    saved: "Bookmarked", game: "Game", single: "One question", other: "Other" };
+  var FIN_GAMES = { match: "Matching game", drill: "Math practice" };
+  var FIN_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function finOff() { try { return localStorage.getItem("finals-stats-off") === "1"; } catch (e) { return false; } }
+  function pct(a, b) { return b ? Math.round(a / b * 100) + "%" : "—"; }
+  /** Bars for any list: rows of { label, n }. */
+  function bars(rows, label) {
+    var max = Math.max.apply(null, rows.map(function (r) { return r.n || 0; }).concat([1]));
+    return '<div class="adm-chart" style="grid-template-columns:repeat(' + Math.max(rows.length, 1) + ',1fr)" role="img" aria-label="' + esc(label) + '">' + rows.map(function (r) {
+      return '<div class="adm-bar" title="' + esc(r.title + ": " + r.n) + '"><span class="adm-bar-n">' + (r.n || "") + '</span><span class="adm-bar-fill" style="block-size:' +
+        Math.max(r.n ? 6 : 2, Math.round((r.n || 0) / max * 100)) + '%"></span><span class="adm-bar-d">' + esc(r.label) + "</span></div>";
+    }).join("") + "</div>";
+  }
+  /** Shares of a whole, biggest first: { key: count }. */
+  function shares(obj, names, empty) {
+    var keys = Object.keys(obj || {}).sort(function (a, b) { return obj[b] - obj[a]; });
+    var total = keys.reduce(function (a, k) { return a + (+obj[k] || 0); }, 0);
+    if (!keys.length) return '<p class="muted">' + esc(empty || "Nothing yet.") + "</p>";
+    return '<div class="adm-heard">' + keys.map(function (k) {
+      var p = total ? Math.round(obj[k] / total * 100) : 0;
+      return '<div class="adm-heard-row"><div class="row-between"><b>' + esc((names && names[k]) || k) + "</b><span>" + int(obj[k]) + " · " + p + "%</span></div>" +
+        '<div class="adm-heard-bar" aria-hidden="true"><span style="inline-size:' + p + '%"></span></div></div>';
+    }).join("") + "</div>";
+  }
+  function table(head, rows, empty) {
+    if (!rows.length) return '<p class="muted">' + esc(empty) + "</p>";
+    return '<div class="adm-table-wrap"><table class="adm-table"><thead><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c == null ? "—" : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+  }
+  function finWhen(iso) { return iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "—"; }
+  function drawFinals() {
+    api("finals", { days: st.finDays }).then(function (r) {
+      if (st.tab !== "finals") return;
+      if (!r.ok) return failed(r);
+      st.fin = r;
+      var t = r.totals || {}, g = r.range || {}, q = r.quizzes || {}, s = r.sources || {}, b = q.buckets || {};
+      var range = (FIN_RANGES.filter(function (x) { return x[0] === r.days; })[0] || [0, ""])[1];
+      var today = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Chicago" }));
+      var left = Math.ceil((new Date(FIN_EXAM + "T00:00:00") - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 864e5);
+      var since = r.since ? new Date(r.since).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }) : "";
+      $("adm-panel").innerHTML =
+        card("PE / Health final · salaamstreet.com/finals",
+          '<div class="adm-filters" role="group" aria-label="Time range">' + FIN_RANGES.map(function (x) {
+            return '<button class="chip" type="button" data-act="fin-days" data-days="' + x[0] + '" aria-pressed="' + (st.finDays === x[0]) + '">' + esc(x[1]) + "</button>";
+          }).join("") + "</div>" +
+          '<dl class="lab-stats">' + stat("Studying now", int(r.live)) + stat("Final in", left > 0 ? left + " day" + (left === 1 ? "" : "s") : left === 0 ? "Today" : "Done") +
+          stat("Students today", int(t.devices_today)) + stat("Students · 7 days", int(t.devices_7d)) + stat("Students · 30 days", int(t.devices_30d)) +
+          stat("Students · all time", int(t.devices_all)) + stat("New today", int(t.new_today)) + stat("New · 7 days", int(t.new_7d)) +
+          stat("Visits today", int(t.sessions_today)) + stat("Visits · 7 days", int(t.sessions_7d)) + "</dl>" +
+          '<p class="muted lab-small">A "student" is one phone or computer (a random id made on it, never a name), so one person on two devices counts twice. ' +
+          "Days and hours are school time (Chicago)." + (since ? " Counting since " + esc(since) + "." : " Nothing counted yet.") + "</p>",
+          '<span class="muted lab-small">Updated ' + esc(ago(r.at)) + "</span>" + refreshBtn("finals")) +
+        card("Engagement · " + range, '<dl class="lab-stats">' + stat("Students", int(g.devices)) + stat("Visits", int(g.sessions)) +
+          stat("New students", int(g.new_devices)) + stat("Came back on another day", int(g.returning)) + stat("Pages viewed", int(g.page_views)) +
+          stat("Pages per visit", g.avg_pages == null ? "—" : g.avg_pages) + stat("Left after 1 page", pct(g.one_page, g.sessions)) +
+          stat("Time studying", int(g.minutes) + " min") + stat("Minutes per visit", g.avg_minutes == null ? "—" : g.avg_minutes) + "</dl>") +
+        card("Students per day · last 30 days", chart(r.per_day, "devices", "Students per day for the last 30 days") +
+          '<p class="muted lab-small">Hover a bar for the day. Visits, minutes and answers per day are in the CSV.</p>',
+          '<button class="btn btn-ghost btn-sm" type="button" data-act="fin-export" data-what="days" title="Download CSV" aria-label="Download CSV">' + icon("download") + "</button>") +
+        card("When they study · " + range, '<h3 class="h-sm">Hour of the day</h3>' +
+          bars((r.hours || []).map(function (h) { var x = h.h % 12 || 12; return { label: h.h % 3 === 0 ? x + (h.h < 12 ? "a" : "p") : "", title: x + (h.h < 12 ? " AM" : " PM"), n: h.n }; }), "Visits by hour of the day") +
+          '<h3 class="h-sm">Day of the week</h3>' + bars((r.weekdays || []).map(function (d) { return { label: FIN_DAYS[d.d], title: FIN_DAYS[d.d], n: d.n }; }), "Visits by day of the week")) +
+        card("Quizzes · " + range, '<dl class="lab-stats">' + stat("Questions answered", int(g.answers)) + stat("Right", pct(g.right, g.answers)) +
+          stat("Quizzes started", int(g.quizzes_started)) + stat("Quizzes finished", int(g.quizzes_done)) + stat("Finished", pct(g.quizzes_done, g.quizzes_started)) +
+          stat("Average score", g.avg_score == null ? "—" : g.avg_score + "%") + "</dl>" +
+          '<h3 class="h-sm">Scores</h3>' + bars([["Under 60", b.under_60], ["60s", b["60s"]], ["70s", b["70s"]], ["80s", b["80s"]], ["90+", b["90_up"]]].map(function (x) {
+            return { label: x[0], title: x[0], n: x[1] || 0 }; }), "Finished quizzes by score") +
+          '<h3 class="h-sm">By kind</h3>' + table(["Kind", "Finished", "Average", "Best"], (q.by_mode || []).map(function (m) {
+            return [FIN_MODES[m.mode] || m.mode, int(m.done), m.avg == null ? "—" : m.avg + "%", m.best == null ? "—" : m.best + "%"]; }), "No finished quizzes yet.")) +
+        card("Hardest questions · " + range, table(["Question", "Unit", "Answered", "Missed", "Miss rate"], (r.questions || []).map(function (x) {
+            return [x.q, x.unit == null ? "—" : x.unit, int(x.answers), int(x.misses), pct(x.misses, x.answers)]; }), "Nobody has missed a question yet.") +
+          '<p class="muted lab-small">The 25 most-missed questions.</p>',
+          '<button class="btn btn-ghost btn-sm" type="button" data-act="fin-export" data-what="questions" title="Download CSV" aria-label="Download CSV">' + icon("download") + "</button>") +
+        card("Units · " + range, table(["Unit", "Lesson opens", "Answered", "Right", "Cards: know it", "Cards: still learning"], (r.units || []).map(function (u) {
+            return [u.unit, int(u.opens), int(u.answers), pct(u.right, u.answers), int(u.cards_known), int(u.cards_learning)]; }), "Nothing yet.")) +
+        card("Flashcards and games · " + range, '<dl class="lab-stats">' + stat("Cards marked", int(g.cards)) + stat("Know it", pct(g.cards_known, g.cards)) +
+          (r.games || []).map(function (x) {
+            return stat((FIN_GAMES[x.game] || x.game) + ": played", int(x.started)) + stat((FIN_GAMES[x.game] || x.game) + ": finished", int(x.done)) +
+              (x.game === "match" && x.best_secs ? stat("Fastest match", x.best_secs + " s") : "");
+          }).join("") + "</dl>") +
+        card("Pages · " + range, shares(r.pages, FIN_PAGES, "No pages viewed yet.")) +
+        card("Where they come from · " + range, shares(s.ref, { direct: "Typed it in / a link in an app", salaamstreet: "SalaamStreet" }, "No visits yet.")) +
+        card("Devices · " + range, '<h3 class="h-sm">Kind</h3>' + shares(s.device, { phone: "Phone", tablet: "Tablet", computer: "Computer" }) +
+          '<h3 class="h-sm">Opened from</h3>' + shares(s.app, { "home screen": "Home screen (installed)", browser: "Browser" }) +
+          '<h3 class="h-sm">System</h3>' + shares(s.os) + '<h3 class="h-sm">Browser</h3>' + shares(s.browser) + '<h3 class="h-sm">Language</h3>' + shares(s.lang)) +
+        card("Latest visits", table(["When", "Student", "Device", "From", "Pages", "Minutes", "Answered", "Right", "Quizzes", "Best"], (r.recent || []).map(function (v) {
+            return [finWhen(v.at), v.device, [v.kind, v.os, v.app === "home screen" ? "installed" : ""].filter(Boolean).join(" · "), v.ref, int(v.pages), v.minutes,
+              int(v.answers), pct(v.right, v.answers), int(v.quizzes), v.best == null ? "—" : v.best + "%"]; }), "No visits yet.") +
+          '<p class="muted lab-small">The 40 latest visits in this range. "Student" is the start of the device\'s random id, so you can spot the same device coming back.</p>',
+          '<button class="btn btn-ghost btn-sm" type="button" data-act="fin-export" data-what="recent" title="Download CSV" aria-label="Download CSV">' + icon("download") + "</button>") +
+        card("This device", '<label class="row-between"><span>Don\'t count my own visits to /finals on this device</span>' +
+          '<input type="checkbox" data-act="fin-off"' + (finOff() ? " checked" : "") + " /></label>" +
+          '<p class="muted lab-small">Turn this on on each phone or computer you use to check the site. Devices that send Do Not Track never count. ' +
+          "Events older than 90 days are deleted.</p>");
+    });
+  }
+  function exportFinals(what) {
+    var r = st.fin;
+    if (!r) return;
+    if (what === "days") downloadCsv("finals-per-day", ["Day", "Students", "Visits", "New students", "Minutes", "Answers"], (r.per_day || []).map(function (d) {
+      return [d.day, d.devices, d.sessions, d.new, d.minutes, d.answers]; }));
+    if (what === "questions") downloadCsv("finals-hardest-questions", ["Question", "Unit", "Answered", "Missed"], (r.questions || []).map(function (x) {
+      return [x.q, x.unit, x.answers, x.misses]; }));
+    if (what === "recent") downloadCsv("finals-latest-visits", ["When", "Student", "Device", "System", "Opened from", "From", "Pages", "Minutes", "Answered", "Right", "Quizzes", "Best %"],
+      (r.recent || []).map(function (v) { return [v.at, v.device, v.kind, v.os, v.app, v.ref, v.pages, v.minutes, v.answers, v.right, v.quizzes, v.best]; }));
   }
 
   function drawUsers(more) {
@@ -931,6 +1046,8 @@
     if (act === "bulk-clear") { st.sel = {}; [].forEach.call(document.querySelectorAll("[data-sel]"), function (c) { c.checked = false; }); drawBulk(); return; }
     if (act === "export-users") return exportUsers(b);
     if (act === "export-log") return exportLog(b);
+    if (act === "fin-days") { st.finDays = Number(b.getAttribute("data-days")) || 7; return drawFinals(); }
+    if (act === "fin-export") return exportFinals(b.getAttribute("data-what"));
     if (act === "appeals-show") { st.appeals = b.getAttribute("data-show"); return drawAppeals(); }
     if (act === "appeal-accept" || act === "appeal-deny") {
       var accept = act === "appeal-accept", id = b.getAttribute("data-id"), reply = ($("adm-reply-" + id) || {}).value || "";
@@ -1011,6 +1128,11 @@
   function onPanelChange(e) {
     var t = e.target;
     if (t.hasAttribute && t.hasAttribute("data-sel")) { st.sel[t.getAttribute("data-sel")] = t.checked; drawBulk(); return; }
+    if (t.getAttribute && t.getAttribute("data-act") === "fin-off") {
+      try { if (t.checked) localStorage.setItem("finals-stats-off", "1"); else localStorage.removeItem("finals-stats-off"); } catch (err) { /* private mode */ }
+      SS.toast(t.checked ? "Your visits to /finals on this device won\u2019t count." : "Your visits to /finals on this device count again.");
+      return;
+    }
     if (t.id === "adm-block") {
       if (t.checked && !confirm("Refuse every new sign-up whose email or name contains a screened word?")) { t.checked = false; return; }
       simple("screening_set", { block: t.checked }, null, t.checked ? "Matching sign-ups will be refused." : "Matching sign-ups will be flagged.");
@@ -1036,5 +1158,5 @@
     start();
   };
   SS.adminLeave = function () { clearInterval(waitTimer); clearInterval(st.timer); var d = $("admin-dialog"); if (d && d.open) d.close(); };
-  VIEWS = { overview: drawOverview, analytics: drawAnalytics, users: drawUsers, flags: drawFlags, appeals: drawAppeals, ai: drawAi, msa: drawMsa, banner: drawBanner, admins: drawAdmins, log: drawLog };
+  VIEWS = { overview: drawOverview, analytics: drawAnalytics, finals: drawFinals, users: drawUsers, flags: drawFlags, appeals: drawAppeals, ai: drawAi, msa: drawMsa, banner: drawBanner, admins: drawAdmins, log: drawLog };
 })();

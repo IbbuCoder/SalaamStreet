@@ -2583,7 +2583,7 @@ test("admin panel: only an admin sees the link and gets in; overview, users, one
   await shot(A.page, "admin-1-overview-1280");
 
   // 3.0.5 Analytics: second tab; guests (anonymous daily visits), growth, sign-in methods, languages and the rest.
-  assert.deepEqual(await A.page.$$eval(".adm-tabs [data-tab]", (els) => els.slice(0, 3).map((e) => e.getAttribute("data-tab"))), ["overview", "analytics", "users"]);
+  assert.deepEqual(await A.page.$$eval(".adm-tabs [data-tab]", (els) => els.slice(0, 4).map((e) => e.getAttribute("data-tab"))), ["overview", "analytics", "finals", "users"]);
   await A.page.click('[data-tab="analytics"]');
   await A.page.waitForFunction(() => /Guests yesterday/.test(document.getElementById("adm-panel").textContent));
   const analytics = await A.page.textContent("#adm-panel");
@@ -2593,6 +2593,35 @@ test("admin panel: only an admin sees the link and gets in; overview, users, one
   assert.match(analytics, /Apple\s*1/);
   assert.equal(await A.page.$$eval("#adm-panel .adm-chart", (els) => els.map((e) => e.querySelectorAll(".adm-bar").length).join()), "30,30");
   await shot(A.page, "admin-1b-analytics-1280");
+
+  // Finals: what the PE / Health final site at /finals sends (finals/js/stats.js), by time range.
+  await pg.exec("set role anon;");
+  await pg.query("select public.finals_log($1, $2, $3)", ["devaaaaaaaa1", "sesaaaaaaaa1", JSON.stringify([
+    { k: "visit", i: { ref: "instagram.com", device: "phone", os: "iOS", browser: "Safari", app: "home screen", lang: "en" } },
+    { k: "page", p: "home" }, { k: "page", p: "unit", u: 1 }, { k: "page", p: "test" }, { k: "quiz_start", p: "unit", u: 1 },
+    { k: "answer", u: 1, r: "<b>What does FITT stand for?</b>", ok: false }, { k: "answer", u: 1, r: "Name a stretch", ok: true },
+    { k: "quiz_done", p: "unit", u: 1, n: 1, t: 2 }, { k: "card", u: 1, ok: true }, { k: "game_start", p: "match" }, { k: "game_done", p: "match", n: 42 },
+    { k: "time", n: 300 }])]);
+  await pg.query("select public.finals_log($1, $2, $3)", ["devbbbbbbbb2", "sesbbbbbbbb2", JSON.stringify([
+    { k: "visit", i: { ref: "direct", device: "computer", os: "Windows", browser: "Chrome", app: "browser", lang: "en" } }, { k: "page", p: "flashcards" }])]);
+  await pg.exec("reset role;");
+  await A.page.click('[data-tab="finals"]');
+  await A.page.waitForFunction(() => /Hardest questions/.test(document.getElementById("adm-panel").textContent));
+  const finals = await A.page.textContent("#adm-panel");
+  assert.match(finals, /Studying now\s*2/);
+  assert.match(finals, /Students today\s*2/);
+  assert.match(finals, /Average score\s*50%/);
+  assert.match(finals, /Fastest match\s*42 s/);
+  assert.match(finals, /instagram\.com/);
+  assert.match(finals, /<b>What does FITT stand for\?<\/b>/, "question text is shown as text, never as HTML");
+  assert.equal(await A.page.$$eval("#adm-panel table b", (b) => b.length), 0);
+  await shot(A.page, "admin-1c-finals-1280");
+  await A.page.click('[data-act="fin-days"][data-days="30"]');
+  await A.page.waitForSelector('[data-act="fin-days"][data-days="30"][aria-pressed="true"]');
+  await A.page.check('[data-act="fin-off"]');
+  assert.equal(await A.page.evaluate(() => localStorage.getItem("finals-stats-off")), "1", "this device can stop counting itself");
+  await A.page.uncheck('[data-act="fin-off"]');
+  assert.equal(await A.page.evaluate(() => localStorage.getItem("finals-stats-off")), null);
 
   // Users: search and filters; one account opens in a sheet with what it uses and the actions.
   await A.page.click('[data-tab="users"]');
