@@ -496,6 +496,8 @@
     var view = document.getElementById('view-' + viewId);
     if (!view || (viewId === 'unit' && !unit)) { id = '404'; viewId = '404'; view = $('#view-404'); }
     $$('.view').forEach(function (v) { v.classList.toggle('is-active', v === view); });
+    // Study stats for SalaamStreet's Admin Panel (js/stats.js).
+    if (window.FinalsStats) FinalsStats.page(unit ? 'unit' : viewId === 'pick' ? 'home' : id, unit ? Number(String(unit.id).replace(/\D/g, '')) : undefined);
     // Which bottom tab lights up. Every page belongs to one of the 5.
     var tabId = unit ? 'units' : id;
     if (['settings', 'more', 'sheet', 'classes', 'core', 'encore', 'share', 'feedback', 'saved', 'games', 'drills', 'match', 'account', 'messages', 'mine', 'install'].indexOf(id) > -1) tabId = 'more';
@@ -1187,6 +1189,7 @@
   function markCard(known) {
     var c = flash.deck[flash.pos];
     if (!c) return;
+    if (window.FinalsStats) FinalsStats.card(c.u, known);
     setKnown(c, known);
     bumpGoal();
     save();
@@ -1668,6 +1671,7 @@
     }
     test.run = { scope: scope, exam: scope === 'game' || scope === 'mock', ids: shuffle(ids), pos: 0, right: 0, missed: [], order: null, picked: null };
     if (scope === 'mock') test.run.endsAt = Date.now() + MOCK_MINUTES * 60000;
+    if (window.FinalsStats) FinalsStats.quizStart(scope, ids.length);
     prepareQuestion();
     keepRun();
     renderTest();
@@ -1840,6 +1844,7 @@
   function finishRun(run) {
     run.pos = run.ids.length - 1;
     run.finished = true;
+    if (window.FinalsStats) FinalsStats.quizDone(run.scope, run.right, run.ids.length);
     var p = P();
     if (run.scope === 'daily') {
       markDaily();
@@ -1986,6 +1991,7 @@
       } else if (t.closest('[data-pick]')) {
         var q = C.questions[run.ids[run.pos]];
         run.picked = Number(t.closest('[data-pick]').dataset.pick);
+        if (window.FinalsStats) FinalsStats.answer(q.u, q.q, run.picked === q.a);
         if (run.picked === q.a) run.right++;
         else {
           run.missed.push(run.ids[run.pos]);
@@ -2046,6 +2052,7 @@
   }
 
   function newDrill(skipTag) {
+    if (window.FinalsStats && C.drills.length) FinalsStats.gameStart('drill');
     var list = C.drills.length > 1 ? C.drills.filter(function (d) { return d.tag !== skipTag; }) : C.drills;
     var d = list[rand(0, list.length - 1)];
     var made = d.make(rand);
@@ -2101,6 +2108,7 @@
       return;
     }
     var t = drillTally();
+    if (window.FinalsStats) FinalsStats.gameDone('drill', 0);
     drill.answered = true;
     drill.typed = typed;
     drill.ok = Math.abs(value - drill.q.answer) < 0.01;
@@ -2146,6 +2154,7 @@
   }
 
   function startMatch() {
+    if (window.FinalsStats) FinalsStats.gameStart('match');
     var tiles = [];
     matchCards().forEach(function (c, i) {
       tiles.push({ pair: i, side: 'term', text: c.front });
@@ -2205,6 +2214,7 @@
       bumpGoal();
       if (!match.left) {
         match.time = Date.now() - match.started;
+        if (window.FinalsStats) FinalsStats.gameDone('match', match.time / 1000);
         if (!P().matchBest || match.time < P().matchBest) P().matchBest = match.time;
       }
       save();
