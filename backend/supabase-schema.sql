@@ -236,6 +236,15 @@ alter table public.push_subscriptions enable row level security;
 alter table public.push_subscriptions add column if not exists quran_time text check (quran_time ~ '^[0-2][0-9]:[0-5][0-9]$');
 alter table public.push_subscriptions add column if not exists quran_done date;
 
+-- Push addresses must belong to a real browser push service (Chrome/Edge/
+-- Opera/Samsung via FCM, Firefox, Safari, Windows). Without this, anyone could
+-- register any https URL and the reminder server would POST to it every few
+-- minutes (a free way to flood someone else's site).
+create or replace function public.push_endpoint_ok(p_endpoint text)
+returns boolean language sql immutable set search_path = public as $$
+    select coalesce(p_endpoint ~ '^https://(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)/', false);
+$$;
+
 create or replace function public.push_register(sub jsonb, prefs jsonb)
 returns void
 language plpgsql
@@ -243,6 +252,14 @@ security definer
 set search_path = public
 as $$
 begin
+    if not public.push_endpoint_ok(sub->>'endpoint') then
+        raise exception 'unsupported push service' using errcode = '22023';
+    end if;
+    -- A ceiling on devices, so the table (and every 5-minute run) can't be flooded.
+    if not exists (select 1 from public.push_subscriptions where endpoint = sub->>'endpoint')
+       and (select count(*) from public.push_subscriptions) >= 50000 then
+        raise exception 'too many devices' using errcode = '54000';
+    end if;
     insert into public.push_subscriptions as p
         (endpoint, p256dh, auth, lat, lng, tz, method, school, offset_min, prayers, kahf, adhkar, lang, quran_time, quran_done, updated_at)
     values (
@@ -3220,30 +3237,9 @@ begin
 end;
 $$;
 
--- ════════════════════════════════════════════════════════════════════════
---  TEMPORARY (November 2026) — the admin access code
---  While sign-in isn't working, the Admin Panel also opens with an access
---  code (CODE_ACCESS in backend/functions/admin/core.js, off after Nov 6).
---  The function then acts as the owner's admin account: the earliest-added
---  admin who has an account. Only the service role can call this. Safe to
---  leave in place after the code is switched off; drop it with
---  "drop function if exists public.admin_code_user();" when tidying up.
--- ════════════════════════════════════════════════════════════════════════
-create or replace function public.admin_code_user()
-returns uuid language sql stable security definer set search_path = public as $$
-    select u.id from public.app_admins a
-    join auth.users u on coalesce(u.email, '') <> '' and a.email_hash = sha256(convert_to(lower(btrim(u.email)), 'UTF8'))
-    order by a.added_at, u.id
-    limit 1;
-$$;
-revoke all on function public.admin_code_user() from public, anon, authenticated;
-do $$
-begin
-    if exists (select 1 from pg_roles where rolname = 'service_role') then
-        grant execute on function public.admin_code_user() to service_role;
-    end if;
-end;
-$$;
+-- The temporary admin access code (November 2026) is gone: the Admin Panel
+-- only opens with the admin's Google account. Its helper goes too.
+drop function if exists public.admin_code_user();
 
 -- ════════════════════════════════════════════════════════════════════════
 --  Finals analytics — the PE / Health final study site at /finals
