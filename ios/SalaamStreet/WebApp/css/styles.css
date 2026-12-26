@@ -2210,6 +2210,12 @@ body.reading-focus .focus-exit:hover,body.reading-focus .focus-exit:focus-visibl
 .adm-search .input{flex:1;min-inline-size:0}
 .adm-filters{display:flex;flex-wrap:wrap;gap:6px;margin-block:12px 4px}
 .adm-filters .chip[aria-pressed="true"]{background:var(--primary-soft);border-color:var(--primary);color:var(--primary-strong)}
+/* Finals tab: tables that scroll sideways on phones */
+.adm-table-wrap{overflow-x:auto;margin-block:6px}
+.adm-table{inline-size:100%;border-collapse:collapse;font-size:.85rem}
+.adm-table th,.adm-table td{padding:6px 8px;text-align:start;border-block-end:1px solid var(--border);vertical-align:top}
+.adm-table th{font-size:.74rem;color:var(--text-3);font-weight:700;white-space:nowrap}
+.adm-table td:first-child{min-inline-size:12ch}
 #adm-more,.adm-card [data-act="log-more"]{margin-block-start:12px}
 .adm-words{display:flex;flex-wrap:wrap;gap:6px;margin-block:10px}
 .adm-word{padding-inline-end:4px;gap:2px}
