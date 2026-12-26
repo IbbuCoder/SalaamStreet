@@ -1051,7 +1051,7 @@
 
   /* 2.10: Modes and the family area start from here. */
   function modesCard() {
-    if (!SS.modes) return "";
+    if (!SS.modes || (SS.modes.hidden && SS.modes.hidden())) return ""; // 3.1.2: Modes are hidden
     var id = SS.modes.active(), m = SS.modes.get(id);
     return '<article class="card acct-modes"><div class="card-title"><h2>' + esc(t("modes.title")) + "</h2></div>" +
       '<div class="widget-list"><a class="widget" href="#/modes"><span class="w-ic mode-emoji sm" aria-hidden="true">' + m.emoji + "</span>" +
