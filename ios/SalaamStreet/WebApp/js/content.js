@@ -225,8 +225,26 @@
   ];
 
   /* ── Version & release notes (newest first) ──────────────────────── */
-  SS.VERSION = "3.0.7";
+  SS.VERSION = "3.1.0";
   SS.CHANGELOG = [
+    {
+      v: "3.1.0", date: "2026-12-26",
+      en: "The dome menu", ar: "قائمة القبة",
+      den: "A new way around SalaamStreet on your phone: the round button in the middle of the bottom bar opens a half-dome of shortcuts. The Qibla is now on the Prayer page, and Settings has its own tab, with your account at the top.",
+      dar: "طريقة جديدة للتنقل في SalaamStreet على هاتفك: الزر الدائري في وسط الشريط السفلي يفتح نصف قبة من الاختصارات. أصبحت القبلة في صفحة الصلاة، وصار للإعدادات تبويب خاص بها وحسابك في أعلاها.",
+      groups: [
+        { en: "Bottom bar", ar: "الشريط السفلي", items: [
+          { en: "The bottom bar is now Home, Qur'an, the round button, Prayer and Settings", ar: "أصبح الشريط السفلي: الرئيسية، القرآن، الزر الدائري، الصلاة، الإعدادات" },
+          { en: "The round button opens a half-dome with Calendar, Mosques, Duas, SalaamStreet AI, About and All. Tap the X or anywhere outside it to close it", ar: "يفتح الزر الدائري نصف قبة فيها التقويم والمساجد والأدعية ومساعد SalaamStreet الذكي وحول والكل. اضغط X أو أي مكان خارجها لإغلاقها" },
+          { en: "All opens every other page: Qibla, Hadith, 99 Names, Stories, Offline and more", ar: "«الكل» يفتح بقية الصفحات: القبلة والحديث وأسماء الله الحسنى والقصص ودون اتصال وغيرها" },
+        ] },
+        { en: "Prayer and Settings", ar: "الصلاة والإعدادات", items: [
+          { en: "A Qibla button sits right next to the next prayer on the Prayer page", ar: "زر القبلة بجانب الصلاة القادمة مباشرة في صفحة الصلاة" },
+          { en: "Settings has your account at the top: sign in, your profile and sync", ar: "حسابك في أعلى الإعدادات: تسجيل الدخول وملفك الشخصي والمزامنة" },
+          { en: "Nothing was removed and old links still work. On tablets and computers the sidebar is the same as before", ar: "لم يُحذف شيء وما زالت الروابط القديمة تعمل. وعلى الأجهزة اللوحية والحواسيب بقي الشريط الجانبي كما كان" },
+        ] },
+      ],
+    },
     {
       v: "3.0.7", date: "2026-12-26",
       en: "A tidier menu", ar: "قائمة أبسط",
