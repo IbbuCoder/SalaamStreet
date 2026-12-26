@@ -345,7 +345,7 @@
             (p.key === nk ? ' <span class="badge">' + esc(t("prayer.next")) + "</span>" : "") +
             '</span><span class="t">' + esc(SS.formatTime(r.timings[p.key])) + "</span>" +
             // 3.1.0: the Qibla left the bottom bar, so it sits right next to the next prayer.
-            (p.key === nk ? '<a class="pt-qibla" href="#/qibla">' + icon("compass") + '<span>' + esc(t("nav.qibla")) + "</span></a>" : "") +
+            (p.key === nk ? '<a class="pt-qibla" href="#/qibla">' + icon("compass") + '<span>' + esc(t("nav.qibla")) + "</span>" + icon("chev-r", "chev") + "</a>" : "") +
             "</div>";
         }
         if (s.extraTimes) {
