@@ -909,6 +909,11 @@ test("3.1.0: the phone bottom bar, the half-dome of shortcuts, Qibla on Prayer a
   await open(page, "#/prayer");
   await page.waitForSelector("#pt-list .time-row.next .pt-qibla");
   assert.equal(await page.locator("#pt-list .pt-qibla").count(), 1);
+  // 3.1.1: filled green and full width in the next prayer's card on a phone.
+  const q = await page.$eval("#pt-list .pt-qibla", (a) => { const r = a.getBoundingClientRect(), row = a.closest(".time-row").getBoundingClientRect(), cs = getComputedStyle(a); return { w: r.width, rowW: row.width, h: r.height, bg: cs.backgroundColor }; });
+  assert.ok(q.w > q.rowW * 0.8, "spans the card");
+  assert.ok(q.h >= 44, "big enough to tap");
+  assert.notEqual(q.bg, "rgba(0, 0, 0, 0)", "filled");
   await shot(page, "prayer-qibla");
   await page.click("#pt-list .pt-qibla");
   await page.waitForFunction(() => location.hash === "#/qibla");

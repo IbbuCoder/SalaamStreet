@@ -225,8 +225,20 @@
   ];
 
   /* ── Version & release notes (newest first) ──────────────────────── */
-  SS.VERSION = "3.1.0";
+  SS.VERSION = "3.1.1";
   SS.CHANGELOG = [
+    {
+      v: "3.1.1", date: "2026-12-26",
+      en: "An easier-to-spot Qibla button", ar: "زر قبلة أوضح",
+      den: "The Qibla button on the Prayer page is now a big green button in the next prayer's card, so it's easy to find.",
+      dar: "أصبح زر القبلة في صفحة الصلاة زرًا أخضر كبيرًا داخل بطاقة الصلاة القادمة، فيسهل العثور عليه.",
+      groups: [
+        { en: "Prayer page", ar: "صفحة الصلاة", items: [
+          { en: "The Qibla button is filled green and larger, right under the next prayer's time on phones and tablets", ar: "زر القبلة أخضر ممتلئ وأكبر، تحت وقت الصلاة القادمة مباشرة على الهواتف والأجهزة اللوحية" },
+          { en: "On computers it sits beside the next prayer's time", ar: "وعلى الحواسيب يظهر بجانب وقت الصلاة القادمة" },
+        ] },
+      ],
+    },
     {
       v: "3.1.0", date: "2026-12-26",
       en: "The dome menu", ar: "قائمة القبة",
