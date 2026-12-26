@@ -375,8 +375,31 @@
       dlg.showModal();
     };
     var more = $("more-sheet");
-    $("more-btn").onclick = function () { if (more.showModal) SS.openDialog(more); };
     more.addEventListener("click", function (e) { if (e.target.closest("a")) more.close(); });
+    // 3.1.0: the round centre button of the bottom bar opens a half-dome of shortcuts.
+    // "All" in the dome opens the full grid (#more-sheet). Tapping the dimmed screen, the X or Esc closes it.
+    var dome = $("dome"), domeBtn = $("dome-btn");
+    domeBtn.onclick = function () {
+      if (!dome.showModal) return;
+      SS.openDialog(dome);
+      domeBtn.setAttribute("aria-expanded", "true");
+    };
+    dome.addEventListener("close", function () { domeBtn.setAttribute("aria-expanded", "false"); });
+    // The dome is for phones only: if the screen grows past phone size (a tablet turned sideways), close it.
+    if (window.matchMedia) {
+      var wide = window.matchMedia("(min-width: 768px)");
+      var onWide = function () { if (wide.matches && dome.open) dome.close(); };
+      if (wide.addEventListener) wide.addEventListener("change", onWide); else if (wide.addListener) wide.addListener(onWide);
+    }
+    dome.addEventListener("click", function (e) {
+      if (e.target === dome || e.target.closest("[data-close]")) { dome.close(); return; }
+      if (e.target.closest("#more-btn")) {
+        dome.close();
+        if (more.showModal) SS.openDialog(more);
+        return;
+      }
+      if (e.target.closest("a")) dome.close();
+    });
   }
 
   /* ── Router ─────────────────────────────────────────────────── */
@@ -384,8 +407,9 @@
     "adhkar", "names", "mosques", "learn", "about", "account", "stories", "modes", "mode", "family", "kids", "msa", "lab", "ai", "offline", "admin"];
   // Which nav item to highlight for views that aren't themselves nav items.
   var NAV_ALIAS = { surah: "quran", mode: "modes" };
-  // Destinations that live in the phone "More" sheet light up the More tab.
-  var IN_MORE = { hadith: 1, duas: 1, dhikr: 1, calendar: 1, settings: 1, adhkar: 1, names: 1, mosques: 1, learn: 1, about: 1, account: 1, stories: 1, modes: 1, family: 1, msa: 1, ai: 1, offline: 1, admin: 1 };
+  // Destinations that live in the phone's half-dome (or its "All" grid) light up the centre button.
+  // (3.1.0: Settings and Account have their own tab now, and Qibla lights up Prayer: see data-nav-also.)
+  var IN_MORE = { hadith: 1, duas: 1, dhikr: 1, calendar: 1, adhkar: 1, names: 1, mosques: 1, learn: 1, about: 1, stories: 1, modes: 1, family: 1, msa: 1, ai: 1, offline: 1, admin: 1 };
   var TITLE_KEY = {
     home: "nav.dashboard", prayer: "prayer.title", qibla: "qibla.title", quran: "quran.title", surah: "quran.title",
     hadith: "hadith.title", duas: "duas.title", dhikr: "dhikr.title", calendar: "cal.title", settings: "settings.title",
@@ -444,7 +468,8 @@
     var links = document.querySelectorAll("[data-nav]");
     for (var j = 0; j < links.length; j++) {
       var key = links[j].getAttribute("data-nav");
-      var on = key === navKey || (key === "more" && IN_MORE[navKey]);
+      var also = links[j].getAttribute("data-nav-also");
+      var on = key === navKey || (key === "more" && IN_MORE[navKey]) || (also && also.split(" ").indexOf(navKey) !== -1);
       links[j].classList.toggle("active", !!on);
       if (links[j].tagName === "A") {
         if (key === navKey) links[j].setAttribute("aria-current", "page");

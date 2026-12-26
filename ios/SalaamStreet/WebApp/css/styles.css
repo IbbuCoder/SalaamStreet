@@ -2322,3 +2322,89 @@ html[data-theme="dark"] .app-notice.warn{color:#fcd34d}
 .msa-contact{display:flex;flex-wrap:wrap;gap:8px}
 .msa-contact .btn{overflow-wrap:anywhere;text-align:start}
 .msa-personal h2{display:flex;align-items:center;gap:8px;margin:0}
+
+/* ── 3.1.0: the half-dome menu (phones) ──
+   Bottom bar: Home · Qur'an · [round centre button] · Prayer · Settings.
+   The centre button opens #dome: a half-dome of six shortcuts above the bar,
+   with the screen dimmed behind it. Items sit on an arc around the button's
+   centre; --i is each item's place (0 = first), and Arabic/Urdu mirror it. */
+.bottomnav .dome-btn{overflow:visible}
+.dome-btn-c{
+  display:grid;place-items:center;inline-size:56px;block-size:56px;border-radius:50%;
+  background:var(--primary);color:var(--on-primary);
+  box-shadow:0 0 0 5px var(--bg),0 6px 18px color-mix(in srgb,var(--primary) 40%,transparent);
+  transform:translateY(-16px);transition:transform .2s var(--ease),background-color .15s;
+}
+.bottomnav .dome-btn .ic{inline-size:24px;block-size:24px;stroke-width:2.2}
+.bottomnav .dome-btn:hover .dome-btn-c{background:var(--primary-hover)}
+.bottomnav .dome-btn:active .dome-btn-c{transform:translateY(-16px) scale(.94)}
+.bottomnav .dome-btn:active .ic{transform:none}
+.bottomnav .dome-btn.active::before{display:none}
+.bottomnav .dome-btn.active .dome-btn-c{box-shadow:0 0 0 5px var(--bg),0 0 0 7px color-mix(in srgb,var(--primary) 35%,transparent),0 6px 18px color-mix(in srgb,var(--primary) 40%,transparent)}
+.bottomnav .dome-btn:focus-visible{outline:none}
+.bottomnav .dome-btn:focus-visible .dome-btn-c{outline:3px solid var(--primary);outline-offset:6px}
+
+dialog.dome{
+  --dome-r:clamp(160px,48vw,210px);         /* radius of the dome */
+  --dome-ri:calc(var(--dome-r) - 50px);     /* radius the shortcuts sit on */
+  --dome-c:calc(var(--safe-b) + 48px);      /* centre: the middle of the round button */
+  position:fixed;inset:0;inline-size:100%;block-size:100%;max-inline-size:none;max-block-size:none;
+  margin:0;padding:0;border:none;background:transparent;color:var(--text);overflow:hidden;
+}
+dialog.dome::backdrop{background:rgb(2 12 8/.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.dome-arc{
+  position:absolute;inset-block-end:0;inset-inline-start:50%;
+  inline-size:calc(var(--dome-r) * 2);block-size:calc(var(--dome-r) + var(--dome-c));
+  translate:-50% 0;border-radius:var(--dome-r) var(--dome-r) 0 0;
+  background:var(--surface);border:1px solid var(--border);border-block-end:none;box-shadow:var(--shadow-lg);
+  transform-origin:50% calc(100% - var(--dome-c));
+}
+html[dir="rtl"] .dome-arc{translate:50% 0}
+dialog.dome[open] .dome-arc{animation:dome-in .32s var(--ease)}
+@keyframes dome-in{from{opacity:0;transform:scale(.35)}}
+.dome-items{position:absolute;inset:0}
+.dome-items > a,.dome-items > button{
+  --a:calc(165deg - var(--i) * 30deg);
+  position:absolute;inset-inline-start:50%;inset-block-end:var(--dome-c);
+  display:flex;flex-direction:column;align-items:center;gap:5px;inline-size:72px;padding:4px 2px;
+  border:none;background:none;border-radius:16px;color:var(--text);font:inherit;font-weight:700;font-size:.74rem;line-height:1.15;text-align:center;
+  transform:translate(-50%,50%) rotate(calc(-1 * var(--a))) translateX(var(--dome-ri)) rotate(var(--a));
+}
+/* Right-to-left: the first shortcut sits on the right. inset-inline-start already flips the anchor to the right edge. */
+html[dir="rtl"] .dome-items > a,html[dir="rtl"] .dome-items > button{
+  --a:calc(15deg + var(--i) * 30deg);
+  transform:translate(50%,50%) rotate(calc(-1 * var(--a))) translateX(var(--dome-ri)) rotate(var(--a));
+}
+.dome-items > a:hover{text-decoration:none}
+.dome-items .q-ic{inline-size:46px;block-size:46px;border-radius:15px;transition:transform .15s var(--ease)}
+.dome-items .q-ic svg{inline-size:22px;block-size:22px}
+.dome-items > :active .q-ic{transform:scale(.92)}
+.dome-items > a.active .q-ic{background:var(--primary);color:var(--on-primary)}
+.dome-items > a.active{color:var(--primary-strong)}
+.dome-items > *:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+dialog.dome[open] .dome-items > *{animation:dome-item-in .3s var(--ease) both;animation-delay:calc(60ms + var(--i) * 25ms)}
+@keyframes dome-item-in{from{opacity:0}}
+.dome-close{
+  position:absolute;inset-inline-start:50%;inset-block-end:calc(var(--dome-c) - 28px);translate:-50% 0;
+  display:grid;place-items:center;inline-size:56px;block-size:56px;border-radius:50%;border:none;
+  background:var(--primary);color:var(--on-primary);box-shadow:0 6px 18px color-mix(in srgb,var(--primary) 40%,transparent);
+}
+html[dir="rtl"] .dome-close{translate:50% 0}
+.dome-close .ic{inline-size:24px;block-size:24px;stroke-width:2.2}
+dialog.dome[open] .dome-close .ic{animation:dome-x-in .3s var(--ease)}
+@keyframes dome-x-in{from{transform:rotate(-90deg);opacity:.2}}
+.dome-close:focus-visible{outline:3px solid var(--primary);outline-offset:4px}
+@media (min-width:768px){dialog.dome{display:none}}
+@media (prefers-reduced-motion:reduce){
+  dialog.dome[open] .dome-arc,dialog.dome[open] .dome-items > *,dialog.dome[open] .dome-close .ic{animation:none}
+}
+
+/* 3.1.0: Qibla next to the next prayer on the Prayer page */
+.pt-qibla{
+  display:inline-flex;align-items:center;gap:6px;flex-shrink:0;padding:7px 11px;border-radius:999px;
+  background:var(--surface);border:1px solid color-mix(in srgb,var(--primary) 45%,var(--border));
+  color:var(--primary-strong);font-weight:700;font-size:.82rem;white-space:nowrap;
+}
+.pt-qibla:hover{text-decoration:none;border-color:var(--primary)}
+.pt-qibla .ic{inline-size:18px;block-size:18px}
+@media (max-width:359px){.pt-qibla span{display:none}.pt-qibla{padding:8px}}

@@ -1048,7 +1048,8 @@
     <!-- ═══════════ SETTINGS ═══════════ -->
     <section class="view view-narrow" id="view-settings" hidden aria-labelledby="st-h">
       <header class="page-head st-main"><h1 id="st-h" tabindex="-1" data-i18n="settings.title">Settings</h1></header>
-      <div class="mt-1" id="st-account"></div>
+      <h2 class="group-label with-ic"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span data-i18n="nav.account">Account</span></h2>
+      <div id="st-account"></div>
 
       <h2 class="group-label with-ic"><svg class="ic" aria-hidden="true"><use href="#i-contrast"/></svg><span data-i18n="settings.appearance">Appearance</span></h2>
       <div class="card settings-group">
@@ -1310,41 +1311,54 @@
   </div>
 
   <!-- ═══════════ Bottom navigation (phones) ═══════════ -->
+  <!-- 3.1.0: Home, Qur'an, the round centre button (opens the half-dome of shortcuts), Prayer, Settings.
+       Qibla moved onto the Prayer page (next to the next prayer); Account sits at the top of Settings. -->
   <nav class="bottomnav" aria-label="Main">
     <a href="#/home" data-nav="home"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span data-i18n="nav.dashboard">Home</span></a>
-    <a href="#/prayer" data-nav="prayer"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span data-i18n="nav.prayerShort">Prayer</span></a>
     <a href="#/quran" data-nav="quran"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="nav.quran">Qur'an</span></a>
-    <a href="#/qibla" data-nav="qibla"><svg class="ic" aria-hidden="true"><use href="#i-compass"/></svg><span data-i18n="nav.qibla">Qibla</span></a>
-    <button type="button" id="more-btn" data-nav="more" aria-haspopup="dialog" aria-controls="more-sheet"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span data-i18n="nav.more">More</span></button>
+    <button type="button" class="dome-btn" id="dome-btn" data-nav="more" aria-haspopup="dialog" aria-controls="dome" aria-expanded="false"><span class="dome-btn-c" aria-hidden="true"><svg class="ic"><use href="#i-grid"/></svg></span><span class="visually-hidden" data-i18n="nav.domeOpen">Open shortcuts</span></button>
+    <a href="#/prayer" data-nav="prayer" data-nav-also="qibla"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span data-i18n="nav.prayerShort">Prayer</span></a>
+    <a href="#/settings" data-nav="settings" data-nav-also="account"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg><span data-i18n="nav.settings">Settings</span></a>
   </nav>
+
+  <!-- ═══════════ Half-dome of shortcuts (phones, 3.1.0): the centre button opens it ═══════════ -->
+  <dialog class="dome" id="dome" aria-labelledby="dome-h">
+    <h2 class="visually-hidden" id="dome-h" data-i18n="nav.more">More</h2>
+    <div class="dome-arc">
+      <nav class="dome-items" aria-labelledby="dome-h">
+        <a href="#/calendar" data-nav="calendar" style="--i:0"><span class="q-ic"><svg aria-hidden="true"><use href="#i-calendar"/></svg></span><span data-i18n="nav.calendar">Calendar</span></a>
+        <a href="#/mosques" data-nav="mosques" style="--i:1"><span class="q-ic"><svg aria-hidden="true"><use href="#i-mosque"/></svg></span><span data-i18n="nav.mosques">Mosques</span></a>
+        <a href="#/duas" data-nav="duas" style="--i:2"><span class="q-ic"><svg aria-hidden="true"><use href="#i-heart"/></svg></span><span data-i18n="nav.duas">Duas</span></a>
+        <a href="#/ai" data-nav="ai" style="--i:3"><span class="q-ic"><svg aria-hidden="true"><use href="#i-chat"/></svg></span><span data-i18n="nav.aiShort">AI</span></a>
+        <a href="#/about" data-nav="about" style="--i:4"><span class="q-ic"><svg aria-hidden="true"><use href="#i-info"/></svg></span><span data-i18n="nav.about">About</span></a>
+        <button type="button" id="more-btn" style="--i:5" aria-haspopup="dialog" aria-controls="more-sheet"><span class="q-ic"><svg aria-hidden="true"><use href="#i-grid"/></svg></span><span data-i18n="nav.all">All</span></button>
+      </nav>
+    </div>
+    <button type="button" class="dome-close" data-close><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg><span class="visually-hidden" data-i18n="nav.domeClose">Close shortcuts</span></button>
+  </dialog>
 
   <!-- ═══════════ "More" sheet (phones) ═══════════ -->
   <dialog class="modal sheet" id="more-sheet" aria-labelledby="more-h">
     <div class="modal-body">
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-head">
-        <h2 id="more-h" data-i18n="nav.more">More</h2>
+        <h2 id="more-h" data-i18n="nav.all">All</h2>
         <button class="icon-btn" data-close type="button" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
       </div>
-      <!-- 3.0.7: data-menu-hidden tiles are hidden; remove "data-menu-hidden hidden" to bring one back. -->
+      <!-- 3.0.7: data-menu-hidden tiles are hidden; remove "data-menu-hidden hidden" to bring one back.
+           3.1.0: this is "All" in the half-dome. It holds what isn't in the bottom bar or the dome itself. -->
       <nav class="more-grid" aria-label="More">
         <a href="#/admin" data-nav="admin" data-admin-link hidden><span class="q-ic"><svg aria-hidden="true"><use href="#i-lock"/></svg></span><span data-i18n="nav.admin">Admin Panel</span><span class="adm-count" data-admin-count hidden></span></a>
-        <a href="#/ai" data-nav="ai"><span class="q-ic"><svg aria-hidden="true"><use href="#i-chat"/></svg></span><span data-i18n="nav.ai">SalaamStreet AI</span></a>
         <a href="#/offline" data-nav="offline"><span class="q-ic"><svg aria-hidden="true"><use href="#i-download"/></svg></span><span data-i18n="nav.offline">Offline</span></a>
-        <a href="#/account" data-nav="account"><span class="q-ic"><svg aria-hidden="true"><use href="#i-user"/></svg></span><span data-i18n="nav.account">Account</span></a>
         <a href="#/modes" data-nav="modes" data-menu-hidden hidden><span class="q-ic"><svg aria-hidden="true"><use href="#i-layers"/></svg></span><span data-i18n="modes.nav">Modes</span></a>
         <a href="#/msa" data-nav="msa" data-menu-hidden hidden><span class="q-ic"><svg aria-hidden="true"><use href="#i-users"/></svg></span><span data-i18n="nav.msa">NVHS MSA</span></a>
         <a href="#/adhkar" data-nav="adhkar" data-menu-hidden hidden><span class="q-ic"><svg aria-hidden="true"><use href="#i-sunrise"/></svg></span><span data-i18n="nav.adhkar">Adhkar</span></a>
-        <a href="#/mosques" data-nav="mosques"><span class="q-ic"><svg aria-hidden="true"><use href="#i-mosque"/></svg></span><span data-i18n="nav.mosques">Mosques</span></a>
+        <a href="#/qibla" data-nav="qibla"><span class="q-ic"><svg aria-hidden="true"><use href="#i-compass"/></svg></span><span data-i18n="nav.qibla">Qibla</span></a>
         <a href="#/names" data-nav="names"><span class="q-ic"><svg aria-hidden="true"><use href="#i-sparkle"/></svg></span><span data-i18n="nav.names">99 Names</span></a>
-        <a href="#/duas" data-nav="duas"><span class="q-ic"><svg aria-hidden="true"><use href="#i-heart"/></svg></span><span data-i18n="nav.duas">Duas</span></a>
         <a href="#/dhikr" data-nav="dhikr" data-menu-hidden hidden><span class="q-ic"><svg aria-hidden="true"><use href="#i-beads"/></svg></span><span data-i18n="nav.dhikr">Dhikr</span></a>
         <a href="#/hadith" data-nav="hadith"><span class="q-ic"><svg aria-hidden="true"><use href="#i-scroll"/></svg></span><span data-i18n="nav.hadith">Hadith</span></a>
         <a href="#/stories" data-nav="stories"><span class="q-ic"><svg aria-hidden="true"><use href="#i-open-book"/></svg></span><span data-i18n="nav.stories">Stories</span></a>
-        <a href="#/calendar" data-nav="calendar"><span class="q-ic"><svg aria-hidden="true"><use href="#i-calendar"/></svg></span><span data-i18n="nav.calendar">Calendar</span></a>
         <a href="#/learn" data-nav="learn" data-menu-hidden hidden><span class="q-ic"><svg aria-hidden="true"><use href="#i-letters"/></svg></span><span data-i18n="nav.learn">Learn Arabic</span></a>
-        <a href="#/settings" data-nav="settings"><span class="q-ic"><svg aria-hidden="true"><use href="#i-settings"/></svg></span><span data-i18n="nav.settings">Settings</span></a>
-        <a href="#/about" data-nav="about"><span class="q-ic"><svg aria-hidden="true"><use href="#i-info"/></svg></span><span data-i18n="nav.about">About</span></a>
       </nav>
     </div>
   </dialog>
