@@ -827,14 +827,35 @@ test("3.1 shortcut links, the Lock Screen card, and focus reading", async () => 
   await context.close();
 });
 
-test("NVHS MSA (2.11): in the sidebar and the More menu, and old #/msa links open it", async () => {
+test("NVHS MSA (2.11; hidden from the menus in 3.0.7): old #/msa links still open it", async () => {
   const { page, context } = await device({ context: { viewport: { width: 1440, height: 900 } } });
   await open(page, "#/msa");
   assert.equal(await page.isVisible("#view-msa"), true);
   assert.equal(await page.textContent("#msa-h"), "NVHS MSA");
-  assert.equal(await page.locator('.sidenav a[href="#/msa"]').count(), 1);
+  assert.equal(await page.locator('.sidenav a[href="#/msa"]').count(), 1, "kept in the page, so it can come back");
+  assert.equal(await page.isVisible('.sidenav a[href="#/msa"]'), false);
   assert.equal(await page.locator('#more-sheet a[href="#/msa"]').count(), 1);
   assert.equal(await page.getAttribute('.sidenav a[href="#/msa"]', "aria-current"), "page");
+  assert.deepEqual(page.errors, []);
+  await context.close();
+});
+
+test("3.0.7: Modes, NVHS MSA, Adhkar, Dhikr and Learn Arabic are hidden from the menus, and their pages still open", async () => {
+  const { page, context } = await device({ context: { viewport: { width: 1440, height: 900 } } });
+  await open(page, "#/home");
+  for (const k of ["modes", "msa", "adhkar", "dhikr", "learn"]) {
+    assert.equal(await page.isVisible(`.sidenav a[href="#/${k}"]`), false, "sidebar: " + k);
+    assert.equal(await page.isHidden(`#more-sheet a[href="#/${k}"]`), true, "More: " + k);
+  }
+  for (const k of ["prayer", "qibla", "quran", "hadith", "duas", "names", "stories", "offline", "ai", "calendar", "mosques", "settings", "about"]) {
+    assert.equal(await page.isVisible(`.sidenav a[href="#/${k}"]`), true, "still in the sidebar: " + k);
+  }
+  assert.equal(await page.isVisible('#quick-grid a[href="#/adhkar"]'), true, "Adhkar is still on Home");
+  assert.equal(await page.isVisible('#quick-grid a[href="#/dhikr"]'), true, "Dhikr is still on Home");
+  for (const k of ["modes", "adhkar", "dhikr", "learn"]) {
+    await open(page, "#/" + k);
+    assert.equal(await page.isVisible("#view-" + k), true, "page still opens: " + k);
+  }
   assert.deepEqual(page.errors, []);
   await context.close();
 });

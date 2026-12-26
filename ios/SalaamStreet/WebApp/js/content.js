@@ -225,8 +225,21 @@
   ];
 
   /* ── Version & release notes (newest first) ──────────────────────── */
-  SS.VERSION = "3.0.6";
+  SS.VERSION = "3.0.7";
   SS.CHANGELOG = [
+    {
+      v: "3.0.7", date: "2026-12-26",
+      en: "A tidier menu", ar: "قائمة أبسط",
+      den: "The menu is shorter, so the things you use most are easier to find. Nothing was removed: the pages that left the menu still open from links.",
+      dar: "أصبحت القائمة أقصر، فيسهل الوصول إلى ما تستخدمه أكثر. لم يُحذف شيء: ما زالت الصفحات التي خرجت من القائمة تُفتح من الروابط.",
+      groups: [
+        { en: "Menu", ar: "القائمة", items: [
+          { en: "Modes, NVHS MSA, Adhkar, Dhikr and Learn Arabic are no longer in the More menu or the sidebar", ar: "لم تعد الأوضاع ورابطة NVHS MSA والأذكار والذكر وتعلّم العربية في قائمة «المزيد» ولا في الشريط الجانبي" },
+          { en: "Adhkar and Dhikr are still on Home, and the mode button at the top still appears while a mode is on", ar: "ما زالت الأذكار والذكر في الصفحة الرئيسية، وما زال زر الوضع في الأعلى يظهر ما دام أحد الأوضاع مفعّلًا" },
+          { en: "Bookmarks and old links to these pages still work, and nothing you saved was changed", ar: "ما زالت الإشارات المرجعية والروابط القديمة لهذه الصفحات تعمل، ولم يتغير شيء مما حفظته" },
+        ] },
+      ],
+    },
     {
       v: "3.0.6", date: "2026-11-30",
       en: "How did you hear about us?", ar: "كيف سمعت عنا؟",
