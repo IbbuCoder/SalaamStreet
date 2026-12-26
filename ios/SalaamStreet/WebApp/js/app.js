@@ -439,6 +439,11 @@
       try { history.replaceState(null, "", "#/home"); } catch (e) { /* file:// */ }
       view = "home"; parts = [];
     }
+    // 3.1.2: Modes are hidden (js/modes.js), so their pages open Home, except on a child's paired device.
+    if (SS.modes && SS.modes.hidden && SS.modes.hidden() && { modes: 1, mode: 1, family: 1, kids: 1 }[view] && !SS.modes.kidLocked()) {
+      try { history.replaceState(null, "", "#/home"); } catch (e) { /* file:// */ }
+      view = "home"; parts = [];
+    }
     // Kids Mode (2.10) keeps a child's device inside the Kids area.
     if (SS.modes && SS.modes.kidLocked() && view !== "kids") {
       try { history.replaceState(null, "", "#/kids"); } catch (e) { /* file:// */ }

@@ -225,8 +225,21 @@
   ];
 
   /* ── Version & release notes (newest first) ──────────────────────── */
-  SS.VERSION = "3.1.1";
+  SS.VERSION = "3.1.2";
   SS.CHANGELOG = [
+    {
+      v: "3.1.2", date: "2026-12-26",
+      en: "Modes are hidden", ar: "إخفاء الأوضاع",
+      den: "Modes no longer show anywhere in SalaamStreet. Nothing was deleted: if you had chosen a mode, it's kept and can come back in a later update.",
+      dar: "لم تعد الأوضاع تظهر في أي مكان في SalaamStreet. لم يُحذف شيء: إن كنت قد اخترت وضعًا فهو محفوظ ويمكن أن يعود في تحديث لاحق.",
+      groups: [
+        { en: "Modes", ar: "الأوضاع", items: [
+          { en: "No more Modes or Family & Kids Mode cards on the Account page", ar: "لا مزيد من بطاقتي الأوضاع ووضع العائلة والأطفال في صفحة الحساب" },
+          { en: "No more \"try Mosque Mode\" tips on the Mosques page, Travel or Hajj tips elsewhere, mode badge at the top or mode panel on Home", ar: "لا مزيد من اقتراح «جرّب وضع المسجد» في صفحة المساجد، ولا اقتراحات السفر أو الحج، ولا شارة الوضع في الأعلى، ولا لوحة الوضع في الرئيسية" },
+          { en: "Old links to Modes and Family open Home instead", ar: "الروابط القديمة إلى الأوضاع والعائلة تفتح الرئيسية بدلًا منها" },
+        ] },
+      ],
+    },
     {
       v: "3.1.1", date: "2026-12-26",
       en: "An easier-to-spot Qibla button", ar: "زر قبلة أوضح",

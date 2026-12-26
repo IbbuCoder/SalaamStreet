@@ -118,6 +118,8 @@ async function device(opts = {}) {
   if (opts.rulesAgreed !== false) {
     await context.addInitScript(() => { try { sessionStorage.setItem("ss-rules-agreed", "2026-10-28"); } catch (e) { /* noop */ } });
   }
+  // 3.1.2: Modes are hidden from everyone; tests that drive Modes turn them back on for their page.
+  if (opts.showModes) await context.addInitScript(() => { window.SS_SHOW_MODES = true; });
   const page = await context.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
@@ -840,7 +842,7 @@ test("NVHS MSA (2.11; hidden from the menus in 3.0.7): old #/msa links still ope
   await context.close();
 });
 
-test("3.0.7: Modes, NVHS MSA, Adhkar, Dhikr and Learn Arabic are hidden from the menus, and their pages still open", async () => {
+test("3.0.7: Modes, NVHS MSA, Adhkar, Dhikr and Learn Arabic are hidden from the menus, and their pages still open (Modes: Home since 3.1.2)", async () => {
   const { page, context } = await device({ context: { viewport: { width: 1440, height: 900 } } });
   await open(page, "#/home");
   for (const k of ["modes", "msa", "adhkar", "dhikr", "learn"]) {
@@ -852,10 +854,11 @@ test("3.0.7: Modes, NVHS MSA, Adhkar, Dhikr and Learn Arabic are hidden from the
   }
   assert.equal(await page.isVisible('#quick-grid a[href="#/adhkar"]'), true, "Adhkar is still on Home");
   assert.equal(await page.isVisible('#quick-grid a[href="#/dhikr"]'), true, "Dhikr is still on Home");
-  for (const k of ["modes", "adhkar", "dhikr", "learn"]) {
+  for (const k of ["adhkar", "dhikr", "learn"]) {
     await open(page, "#/" + k);
     assert.equal(await page.isVisible("#view-" + k), true, "page still opens: " + k);
   }
+  // 3.1.2: Modes are hidden everywhere, so #/modes opens Home (see the 3.1.2 test).
   assert.deepEqual(page.errors, []);
   await context.close();
 });
@@ -888,8 +891,8 @@ test("3.1.0: the phone bottom bar, the half-dome of shortcuts, Qibla on Prayer a
   await page.click("#dome-btn");
   await page.click('.dome-items a[href="#/mosques"]');
   await page.waitForFunction(() => location.hash === "#/mosques");
+  await page.waitForFunction(() => document.getElementById("dome-btn").classList.contains("active"), null, { timeout: 3000 });
   assert.equal(await page.evaluate(() => document.getElementById("dome").open), false);
-  assert.equal(await page.evaluate(() => document.getElementById("dome-btn").classList.contains("active")), true);
   // X closes it; Esc closes it.
   await page.click("#dome-btn");
   await page.click(".dome-close");
@@ -1341,9 +1344,45 @@ async function reopen(page, hash) {
   await page.waitForFunction(() => !document.getElementById("boot"), null, { timeout: 8000 });
 }
 
+test("3.1.2: Modes are hidden everywhere: Account, suggestions, the top bar, Home and old links; a saved mode is kept", async () => {
+  const { page, context } = await device();
+  await open(page, "#/home");
+  // Someone who had a mode on before 3.1.2: it's kept in storage but not shown or applied.
+  await page.evaluate(() => { SS.store.set("mode:active", { id: "hajj", at: Date.now() }); SS.modes.apply(); });
+  await open(page, "#/home");
+  assert.equal(await page.evaluate(() => SS.modes.hidden()), true);
+  assert.equal(await page.evaluate(() => SS.modes.active()), "normal");
+  assert.equal(await page.evaluate(() => SS.store.get("mode:active").id), "hajj", "the saved choice isn't deleted");
+  assert.equal(await page.isVisible("#mode-pill"), false, "no mode badge in the top bar");
+  assert.equal(await page.isVisible("#mode-home"), false, "no mode panel on Home");
+  assert.equal(await page.isVisible('#quick-grid a[href="#/adhkar"]'), true, "Home keeps the normal quick links");
+  // Account: no Modes card and no Family & Kids Mode card.
+  await open(page, "#/account");
+  await page.waitForSelector("#view-account:not([hidden])");
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#view-account a[href="#/modes"]').count(), 0);
+  assert.equal(await page.locator('#view-account a[href="#/family"]').count(), 0);
+  assert.doesNotMatch(await page.textContent("#view-account"), /Modes|Kids Mode/);
+  // No "try Mosque Mode" suggestion on Mosques.
+  await open(page, "#/mosques");
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".mode-suggest, [aria-label='Mode suggestion']").count(), 0);
+  // Old links open Home.
+  for (const h of ["#/modes", "#/mode/travel", "#/family", "#/kids"]) {
+    await open(page, h);
+    assert.equal(await page.evaluate(() => location.hash), "#/home", h);
+    assert.equal(await page.isVisible("#view-home"), true, h);
+  }
+  // Not in the dome, its All grid or the sidebar.
+  assert.equal(await page.isVisible('.dome-items a[href="#/modes"]'), false);
+  assert.equal(await page.isVisible('#more-sheet a[href="#/modes"]'), false);
+  assert.deepEqual(page.errors, []);
+  await context.close();
+});
+
 test("modes: Choose Your Mode from the Account page; switch through every mode; it persists and falls back safely", async () => {
   const mock = createMock();
-  const { page, context } = await device({ mock });
+  const { page, context } = await device({ showModes: true,  mock });
   page.on("dialog", (d) => d.accept());
   await open(page, "#/account");
   await page.click('.acct-modes a[href="#/modes"]');
@@ -1417,7 +1456,7 @@ test("modes: Choose Your Mode from the Account page; switch through every mode; 
 
 test("modes: the mode follows a guest into their account and onto their other devices", async () => {
   const mock = createMock();
-  const A = await device({ mock });
+  const A = await device({ showModes: true,  mock });
   await open(A.page, "#/modes");
   await A.page.click('[data-go="hajj"]');
   await A.page.waitForSelector("[data-type=umrah]");
@@ -1428,7 +1467,7 @@ test("modes: the mode follows a guest into their account and onto their other de
   await emailSignIn(A.page, "pilgrim@example.com");
   await A.page.waitForFunction(() => SS.account.signedIn());
   await syncNow(A.page);
-  const B = await device({ mock });
+  const B = await device({ showModes: true,  mock });
   await emailSignIn(B.page, "pilgrim@example.com");
   await B.page.waitForFunction(() => SS.account.signedIn());
   await syncNow(B.page);
@@ -1448,7 +1487,7 @@ test("modes: the mode follows a guest into their account and onto their other de
 });
 
 test("travel mode: works without location permission — search, destination, saved places, checklist, guidance, offline", async () => {
-  const { page, context } = await device({ settings: { location: null } });
+  const { page, context } = await device({ showModes: true,  settings: { location: null } });
   await modeApis(context);
   page.on("dialog", (d) => d.accept());
   await open(page, "#/modes");
@@ -1503,7 +1542,7 @@ test("travel mode: works without location permission — search, destination, sa
 });
 
 test("travel mode: Home says how to pray while travelling; a trip end date brings you home in one tap", async () => {
-  const { page, context } = await device({ settings: { location: CHICAGO } });
+  const { page, context } = await device({ showModes: true,  settings: { location: CHICAGO } });
   await modeApis(context);
   await open(page, "#/modes");
   await page.click('[data-go="travel"]');
@@ -1538,7 +1577,7 @@ test("travel mode: Home says how to pray while travelling; a trip end date bring
 });
 
 test("hajj & umrah: choose, follow the guide, progress survives a refresh, change type, start over", async () => {
-  const { page, context } = await device();
+  const { page, context } = await device({ showModes: true });
   page.on("dialog", (d) => d.accept());
   await open(page, "#/mode/hajj");
   await page.waitForSelector("#hj-ask");
@@ -1607,7 +1646,7 @@ test("hajj & umrah: choose, follow the guide, progress survives a refresh, chang
 });
 
 test("mosque mode: near me, choose and save a mosque, honest times, a Jumu'ah note, Quiet Mode", async () => {
-  const { page, context } = await device();
+  const { page, context } = await device({ showModes: true });
   await modeApis(context);
   await open(page, "#/modes");
   await page.click('[data-go="mosque"]');
@@ -1670,7 +1709,7 @@ test("mosque mode: near me, choose and save a mosque, honest times, a Jumu'ah no
 });
 
 test("mode suggestions: offered on the right pages, at most once a visit, and 'Not now' is remembered", async () => {
-  const { page, context } = await device();
+  const { page, context } = await device({ showModes: true });
   await open(page, "#/mosques");
   await page.waitForSelector("#view-mosques .mode-suggest");
   assert.match(await page.textContent(".mode-suggest"), /Mosque Mode/);
@@ -1696,7 +1735,7 @@ test("mode suggestions: offered on the right pages, at most once a visit, and 'N
 test("kids mode: parent adds children, a child's device pairs with a code, learning is saved per child, restrictions and security hold", async () => {
   const pg = await familyDb();
   const mock = createMock({ pg });
-  const P = await device({ mock });
+  const P = await device({ showModes: true,  mock });
   P.page.on("dialog", (d) => d.accept());
   await emailSignIn(P.page, "parent@example.com");
   await P.page.waitForFunction(() => SS.account.signedIn());
@@ -1736,7 +1775,7 @@ test("kids mode: parent adds children, a child's device pairs with a code, learn
   await P.page.keyboard.press("Escape");
 
   // ── Ahmed's tablet: no account, just the code.
-  const K = await device({ mock, context: { viewport: { width: 820, height: 1180 } } });
+  const K = await device({ showModes: true,  mock, context: { viewport: { width: 820, height: 1180 } } });
   K.page.on("dialog", (d) => d.accept());
   await open(K.page, "#/modes");
   await K.page.click(".mode-kids");
@@ -1861,7 +1900,7 @@ test("modes: no horizontal overflow on phone, tablet and desktop, in light and d
   const mock = createMock({ pg });
   for (const vp of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 900 }]) {
     for (const theme of ["light", "dark"]) {
-      const { page, context } = await device({ mock, context: { viewport: vp }, settings: { location: CHICAGO, theme } });
+      const { page, context } = await device({ showModes: true,  mock, context: { viewport: vp }, settings: { location: CHICAGO, theme } });
       await modeApis(context);
       await page.evaluate(() => 0);
       for (const v of ["#/modes", "#/mode/travel", "#/mode/travel/guide", "#/mode/travel/checklist", "#/mode/hajj", "#/mode/hajj/count", "#/mode/mosque/find", "#/family", "#/kids", "#/msa"]) {
