@@ -3202,3 +3202,101 @@ test("3.0.6: sign-up still asks before the server is updated (answer kept and se
   assert.deepEqual(A.page.errors, []);
   await A.context.close();
 });
+
+/* ═══════════ Admin Panel → Shop (3.1.3) ═══════════
+   Who may change what is tested in schema.test.js; here a small stand-in for
+   the shop tables and photo storage checks what the tab sends. */
+test("admin shop tab: add a product with a photo, edit, move, delete, and the beta note", async () => {
+  const mock = createMock();
+  mock.functions.admin = async () => new Response(JSON.stringify({ ok: true, open_flags: 0, open_appeals: 0 }), { headers: { "content-type": "application/json" } });
+  const blank = { kind: "product", price_cents: null, status: "soon", visible: true, summary: "", about: "", includes: [], sizes: [], images: [], alt: "", sketch: false, buy_url: null };
+  let rows = [Object.assign({}, blank, { id: "tote", name: "<b>Tote</b>", sort: 10 })], settings = { id: true, beta_on: true, beta_text: "Beta" };
+  const uploads = [], removed = [], guest = [];
+  const A = await device({ mock });
+  A.page.on("dialog", (d) => d.accept());
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+  await A.context.route(/\/(rest\/v1\/shop_|storage\/v1\/)/, async (route) => {
+    const q = route.request(), u = new URL(q.url()), m = q.method(), one = /pgrst\.object/.test(q.headers().accept || "");
+    const reply = (body, status) => route.fulfill({ status: status || 200, headers: cors, contentType: "application/json", body: JSON.stringify(body) });
+    if (m === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (m === "GET" && u.pathname.startsWith("/storage/v1/object/public/shop-images/")) return route.fulfill({ path: path.join(ROOT, "icons/icon-192.png") }); // looking at a photo needs no account
+    if (!/^Bearer (?!anon)/.test(q.headers().authorization || "")) guest.push(m + " " + u.pathname);
+    if (u.pathname.startsWith("/storage/")) {
+      if (m === "DELETE") { removed.push(...q.postDataJSON().prefixes); return reply([]); }
+      uploads.push(decodeURIComponent(u.pathname.split("/shop-images/")[1]));
+      return reply({ Key: "k", Id: "i" });
+    }
+    if (u.pathname.endsWith("shop_settings")) { if (m === "PATCH") Object.assign(settings, q.postDataJSON()); return reply(one ? settings : [settings]); }
+    const id = (u.searchParams.get("id") || "").replace(/^eq\./, "");
+    if (m === "GET") return reply(rows.slice().sort((a, b) => a.sort - b.sort));
+    if (m === "POST") {
+      const r = q.postDataJSON();
+      if (rows.some((x) => x.id === r.id)) return reply({ code: "23505", message: "duplicate key" }, 409);
+      rows.push(Object.assign({}, blank, r));
+      return reply(one ? r : [r], 201);
+    }
+    const row = rows.find((x) => x.id === id);
+    if (m === "PATCH") Object.assign(row, q.postDataJSON());
+    if (m === "DELETE") rows = rows.filter((x) => x.id !== id);
+    return reply(one ? row : [row]);
+  });
+  await open(A.page, "#/admin/shop");
+  await A.page.click("#adm-signin");
+  await A.page.click('#acct-dialog[open] [data-method="google"]');
+  await A.page.waitForFunction(() => window.SS && SS.account && SS.account.signedIn(), null, { timeout: 10000 });
+  await A.page.evaluate(() => { location.hash = "#/admin/shop"; });
+  await A.page.waitForSelector(".adm-shop-row");
+  assert.equal(await A.page.textContent(".adm-shop-row b"), "<b>Tote</b>", "names are shown as text");
+  await shot(A.page, "admin-shop-list-390");
+
+  // Checks before anything is sent.
+  await A.page.click('[data-act="shop-new"]');
+  await A.page.click("#sh-save");
+  assert.match(await A.page.textContent("#sh-err"), /Give it a name/);
+  await A.page.fill("#sh-name", "Kid's Prayer Mat");
+  assert.equal(await A.page.inputValue("#sh-id"), "kids-prayer-mat");
+  await A.page.selectOption("#sh-status", "sale");
+  await A.page.click("#sh-save");
+  assert.match(await A.page.textContent("#sh-err"), /needs a checkout link/);
+  await A.page.fill("#sh-url", "https://pay.example/mat");
+  await A.page.fill("#sh-price", "twenty");
+  await A.page.click("#sh-save");
+  assert.match(await A.page.textContent("#sh-err"), /price like/);
+  await A.page.fill("#sh-price", "$29.99");
+  await A.page.fill("#sh-includes", "One mat\n\n A bag ");
+  await A.page.fill("#sh-sizes", "S, M,");
+  await A.page.setInputFiles("#sh-file", [path.join(ROOT, "icons/icon-192.png"), path.join(ROOT, "package.json")]);
+  await A.page.waitForSelector("#sh-photos img");
+  await A.page.waitForFunction(() => /couldn.t be opened as a photo/.test(document.getElementById("sh-err").textContent));
+  await shot(A.page, "admin-shop-form-390");
+  assert.ok(await A.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scrolling");
+  await A.page.click("#sh-save");
+  await A.page.waitForFunction(() => document.querySelectorAll(".adm-shop-row").length === 2);
+  const mat = rows.find((r) => r.id === "kids-prayer-mat");
+  assert.equal(mat.price_cents, 2999);
+  assert.deepEqual([mat.status, mat.includes, mat.sizes, mat.sort], ["sale", ["One mat", "A bag"], ["S", "M"], 20]);
+  assert.match(mat.images[0], /^kids-prayer-mat\/[a-z0-9-]+\.(webp|jpg)$/);
+  assert.deepEqual(uploads, mat.images);
+
+  await A.page.click('[data-act="shop-up"][data-id="kids-prayer-mat"]');
+  await A.page.waitForFunction(() => (document.querySelector(".adm-shop-row b") || {}).textContent === "Kid's Prayer Mat");
+  assert.ok(mat.sort < rows.find((r) => r.id === "tote").sort);
+
+  // Taking the photo off also deletes its file, after the product is saved.
+  await A.page.click('[data-act="shop-edit"][data-id="kids-prayer-mat"]');
+  await A.page.click('[data-act="photo-remove"]');
+  await A.page.click("#sh-save");
+  await A.page.waitForSelector(".adm-shop-row");
+  assert.deepEqual(mat.images, []);
+  assert.deepEqual(removed, uploads);
+
+  await A.page.click('[data-act="shop-edit"][data-id="tote"]');
+  await A.page.click('[data-act="shop-delete"]');
+  await A.page.waitForFunction(() => document.querySelectorAll(".adm-shop-row").length === 1);
+  await A.page.fill("#adm-beta-text", "Opening soon");
+  await A.page.click("#adm-shop-beta button");
+  await A.page.waitForFunction(() => document.getElementById("adm-beta-out").textContent === "Saved.");
+  assert.equal(settings.beta_text, "Opening soon");
+  assert.deepEqual(guest, [], "everything is sent with the admin's own session");
+  await A.context.close();
+});

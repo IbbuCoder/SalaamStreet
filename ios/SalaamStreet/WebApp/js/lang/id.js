@@ -553,6 +553,8 @@ SS.i18n.register("id", {
 "account.errEmail": "Masukkan alamat email yang valid.",
 "track.hint": "Centang setiap salat setelah Anda menunaikannya. Hanya Anda yang dapat melihatnya — tetap di perangkat Anda, dan hanya tersinkron ke akun jika Anda masuk.",
 "nav.about": "Tentang",
+"nav.shop": "Toko",
+"nav.beta": "Beta",
 "about.title": "Tentang SalaamStreet",
 "about.tabStory": "Kisah kami",
 "about.tabUpdates": "Pembaruan",

@@ -225,8 +225,20 @@
   ];
 
   /* ── Version & release notes (newest first) ──────────────────────── */
-  SS.VERSION = "3.1.2";
+  SS.VERSION = "3.1.3";
   SS.CHANGELOG = [
+    {
+      v: "3.1.3", date: "2026-12-26",
+      en: "A link to the Shop", ar: "رابط إلى المتجر",
+      den: "The SalaamStreet Shop is in beta at shop.salaamstreet.com. Nothing is on sale yet, and SalaamStreet itself stays free.",
+      dar: "متجر SalaamStreet متاح الآن كنسخة تجريبية على shop.salaamstreet.com. لا شيء معروض للبيع بعد، ويبقى SalaamStreet نفسه مجانيًا.",
+      groups: [
+        { en: "Shop", ar: "المتجر", items: [
+          { en: "Shop is in the sidebar on computers and in All on phones", ar: "المتجر في القائمة الجانبية على الحواسيب، وفي «الكل» على الهواتف" },
+          { en: "Your SalaamStreet account works there too. The shop never sees your prayers, Qur'an progress or bookmarks", ar: "حسابك في SalaamStreet يعمل هناك أيضًا. ولا يرى المتجر صلواتك ولا تقدمك في القرآن ولا إشاراتك المرجعية" },
+        ] },
+      ],
+    },
     {
       v: "3.1.2", date: "2026-12-26",
       en: "Modes are hidden", ar: "إخفاء الأوضاع",
