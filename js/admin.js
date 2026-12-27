@@ -211,7 +211,14 @@
     var u = SS.account && SS.account.user();
     try { localStorage.setItem("ss.adminCheck", JSON.stringify({ uid: u ? u.id : "", admin: !!isAdmin, at: Date.now(), count: count || 0 })); } catch (e) { /* private mode */ }
   }
+  /** True when another page has loaded SalaamStreet inside a frame (or we can't tell). */
+  function framed() {
+    try { return window.top !== window.self; } catch (e) { return true; }
+  }
   function start() {
+    // Clickjacking guard: never run the Admin Panel inside someone else's page, where a
+    // hidden frame could trick a signed-in admin into clicking Ban or Delete.
+    if (framed()) { gate("none", "For safety, the Admin Panel only opens in its own tab. Open salaamstreet.com/#/admin directly."); return; }
     if (!CFG.supabaseUrl || !CFG.supabaseAnonKey) { gate("none", "Accounts aren't set up on this copy of SalaamStreet, so the Admin Panel can't be used here."); return; }
     gate("retry", "Checking your account…");
     var b = $("adm-gate").querySelector("button");
