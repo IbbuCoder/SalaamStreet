@@ -553,6 +553,8 @@ SS.i18n.register("fr", {
 "account.errEmail": "Saisissez une adresse e-mail valide.",
 "track.hint": "Cochez chaque prière une fois accomplie. Vous seul pouvez le voir — cela reste sur votre appareil et n'est synchronisé avec votre compte que si vous vous connectez.",
 "nav.about": "À propos",
+"nav.shop": "Boutique",
+"nav.beta": "Bêta",
 "about.title": "À propos de SalaamStreet",
 "about.tabStory": "Notre histoire",
 "about.tabUpdates": "Mises à jour",

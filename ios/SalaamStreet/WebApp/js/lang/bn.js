@@ -553,6 +553,8 @@ SS.i18n.register("bn", {
 "account.errEmail": "একটি সঠিক ইমেইল ঠিকানা দিন।",
 "track.hint": "প্রতিটি নামাজ আদায়ের পর টিক দিন। এটি শুধু আপনি দেখতে পান — এটি আপনার ডিভাইসে থাকে, আর সাইন ইন করলে তবেই আপনার অ্যাকাউন্টে সিঙ্ক হয়।",
 "nav.about": "পরিচিতি",
+"nav.shop": "দোকান",
+"nav.beta": "বেটা",
 "about.title": "SalaamStreet পরিচিতি",
 "about.tabStory": "আমাদের গল্প",
 "about.tabUpdates": "আপডেট",

@@ -553,6 +553,8 @@ SS.i18n.register("tr", {
 "account.errEmail": "Geçerli bir e-posta adresi girin.",
 "track.hint": "Her namazı kıldıktan sonra işaretleyin. Bunu yalnızca siz görebilirsiniz — cihazınızda kalır ve yalnızca giriş yaparsanız hesabınızla eşitlenir.",
 "nav.about": "Hakkında",
+"nav.shop": "Mağaza",
+"nav.beta": "Beta",
 "about.title": "SalaamStreet hakkında",
 "about.tabStory": "Hikâyemiz",
 "about.tabUpdates": "Güncellemeler",

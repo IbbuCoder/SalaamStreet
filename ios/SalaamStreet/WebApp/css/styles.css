@@ -2226,6 +2226,20 @@ body.reading-focus .focus-exit:hover,body.reading-focus .focus-exit:focus-visibl
 .adm-post{display:flex;align-items:center;gap:12px;background:var(--surface-2);border-radius:var(--radius-sm);padding:10px 12px}
 .adm-post-main{display:flex;flex-direction:column;gap:2px;flex:1;min-inline-size:0;overflow-wrap:anywhere}
 .adm-post .lab-badges{margin:4px 0 0}
+/* Shop tab (3.1.3) */
+.adm-shop-img{inline-size:64px;block-size:48px;object-fit:cover;border-radius:8px;background:var(--surface);flex-shrink:0}
+.adm-shop-row .adm-post-main{flex-basis:180px}
+.adm-shop-row .lab-badges{align-items:center}
+.adm-shop-acts{display:flex;align-items:center;gap:4px;margin-inline-start:auto}
+.adm-shop-acts .icon-btn:disabled{opacity:.35}
+.adm-shop-form{display:grid;gap:16px}
+.adm-shop-photos{border:0;margin:0;padding:0;min-inline-size:0;display:grid;gap:10px;justify-items:start}
+.adm-shop-photos legend{font-weight:700;padding:0;margin-block-end:8px}
+#sh-photos{display:flex;flex-wrap:wrap;gap:10px}
+.adm-photo{display:grid;gap:4px;justify-items:center;inline-size:132px}
+.adm-photo img{inline-size:132px;block-size:99px;object-fit:cover;border-radius:10px;background:var(--surface-2)}
+#sh-file:focus-visible + label{outline:2px solid var(--primary);outline-offset:2px}
+.adm-shop-del{color:var(--danger);margin-inline-start:auto}
 .adm-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .adm-log-row{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;padding:10px 0;border-block-end:1px solid var(--border);overflow-wrap:anywhere}
 .adm-log-row:last-child{border-block-end:0}

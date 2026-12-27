@@ -553,6 +553,8 @@ SS.i18n.register("ur", {
 "account.errEmail": "درست ای میل ایڈریس درج کریں۔",
 "track.hint": "ہر نماز پڑھنے کے بعد اس پر نشان لگائیں۔ اسے صرف آپ دیکھ سکتے ہیں — یہ آپ کے آلے پر رہتا ہے، اور صرف سائن اِن کرنے پر آپ کے اکاؤنٹ سے ہم آہنگ ہوتا ہے۔",
 "nav.about": "تعارف",
+"nav.shop": "دکان",
+"nav.beta": "بیٹا",
 "about.title": "SalaamStreet کا تعارف",
 "about.tabStory": "ہماری کہانی",
 "about.tabUpdates": "اپ ڈیٹس",

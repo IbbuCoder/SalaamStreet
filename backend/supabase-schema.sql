@@ -3427,3 +3427,168 @@ begin
     end if;
 end;
 $$;
+
+-- ════════════════════════════════════════════════════════════════════════
+--  3.1.3 — The SalaamStreet Shop (shop.salaamstreet.com)
+--  The same accounts as the app. The shop reads only what's below, plus the
+--  person's own name and theme; never prayers, Qur'an progress, children,
+--  the MSA or anything else.
+--  • shop_products: everyone reads the visible ones; admins (the Admin
+--    Panel's own list, signed in with Google) add, edit and delete them in
+--    #/admin/shop. Every change is written to the activity log.
+--  • shop_settings: the beta note at the top of the shop.
+--  • shop_saved: the products someone saved; only they can see their own.
+--  • shop-images: product photos (public to view, admins only to change).
+--  There are no orders or payments here.
+-- ════════════════════════════════════════════════════════════════════════
+create table if not exists public.shop_products (
+    id          text primary key check (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(id) <= 60),
+    kind        text not null default 'product' check (kind in ('product', 'idea')),
+    name        text not null check (char_length(btrim(name)) between 1 and 80),
+    price_cents integer check (price_cents between 0 and 1000000), -- null = not decided yet
+    status      text not null default 'soon' check (status in ('soon', 'sale', 'sold_out')),
+    visible     boolean not null default false,
+    summary     text not null default '' check (char_length(summary) <= 160),
+    about       text not null default '' check (char_length(about) <= 2000),
+    includes    text[] not null default '{}' check (cardinality(includes) <= 12 and char_length(array_to_string(includes, '')) <= 1500),
+    sizes       text[] not null default '{}' check (cardinality(sizes) <= 12 and char_length(array_to_string(sizes, '')) <= 200),
+    images      text[] not null default '{}' check (cardinality(images) <= 6
+                    and array_to_string(images, ' ') ~ '^((/img/|[a-z0-9-]+/)[A-Za-z0-9_-]+\.(webp|jpg|png)( |$))*$'),
+    alt         text not null default '' check (char_length(alt) <= 200),
+    sketch      boolean not null default false,
+    buy_url     text check (buy_url ~ '^https://[^[:space:]"<>]+$' and char_length(buy_url) <= 500),
+    sort        integer not null default 0,
+    created_at  timestamptz not null default now(),
+    updated_at  timestamptz not null default now(),
+    constraint shop_sale_needs_link check (status <> 'sale' or buy_url is not null)
+);
+create table if not exists public.shop_settings (
+    id         boolean primary key default true check (id),
+    beta_on    boolean not null default true,
+    beta_text  text not null default 'The shop is in beta. Nothing is on sale yet.' check (char_length(beta_text) <= 200),
+    updated_at timestamptz not null default now()
+);
+-- The shop's first products, added once: the settings row below marks it as
+-- done, so running this file again never brings back one an admin deleted.
+insert into public.shop_products (id, kind, name, price_cents, visible, sketch, sort, summary, about, includes, sizes, images, alt)
+select v.* from (values
+    ('ramadan-planner', 'product', 'Ramadan planner', 2000, true, true, 10, 'One page a day for your prayers, Qur''an, fast and dua.',
+        'A printed book that keeps your Ramadan in one place. Tick off each prayer, note what you read, and write down the dua you want to make that day.',
+        array['30 daily pages', 'Checklist for the five prayers and Taraweeh', 'Space for Qur''an notes and your fast', 'Room to write a dua every day'], '{}'::text[],
+        array['/img/ramadan-planner.webp'], 'Sketch of a dark green planner with the SalaamStreet star, next to a daily page with a prayer checklist'),
+    ('tote-bag', 'product', 'Tote bag', 2200, true, true, 20, 'A canvas bag for the masjid, school or groceries.',
+        'An everyday canvas bag. One design has the big SalaamStreet star, and the other says what salaam means.',
+        array['One canvas tote bag', 'Two designs to choose from'], '{}'::text[], array['/img/tote-bag.webp'], 'Sketch of a natural canvas tote with a large star logo and a dark green tote that says Peace be upon you'),
+    ('sticker-sheet', 'product', 'Sticker sheet', 600, true, true, 30, 'Eight stickers for planners, laptops and gifts.',
+        'A sheet of Ramadan and Eid stickers to brighten up your planner, laptop or Eid envelopes.',
+        array['One sheet with eight stickers'], '{}'::text[], array['/img/sticker-sheet.webp'], 'Sketch of a sticker sheet with a star, a moon, a lantern, dates and Ramadan phrases'),
+    ('hoodie', 'product', 'Hoodie', 4800, true, true, 40, 'Dark green, with a small star on the chest.',
+        'A warm dark green hoodie with a small star on the chest and mint cords.', array['One hoodie'], array['S', 'M', 'L', 'XL'], array['/img/hoodie.webp'], 'Sketch of a dark green hoodie with a small mint star on the chest'),
+    ('tee', 'product', 'Salah first tee', 2600, true, true, 50, 'A white tee with a simple reminder.',
+        'A white T-shirt with the star and two words: Salah first.', array['One T-shirt'], array['S', 'M', 'L', 'XL'], array['/img/tee.webp'], 'Sketch of a white T-shirt with a star and the words Salah first'),
+    ('kids-ramadan-pack', 'idea', 'Kids'' Ramadan pack', null, true, true, 10, '', '', '{}', '{}', array['/img/kids-ramadan-pack.webp'], 'Sketch of a good deed chart, a masjid coloring page and a countdown strip'),
+    ('paper-lantern-kit', 'idea', 'Paper lantern kit', null, true, true, 20, '', '', '{}', '{}', array['/img/paper-lantern-kit.webp'], 'Sketch of a green and gold paper lantern next to its cut-out sheet'),
+    ('prayer-mat', 'idea', 'Prayer mat', null, true, true, 30, '', '', '{}', '{}', array['/img/idea-prayer-mat.webp'], 'Sketch of a dark green prayer mat with a gold arch'),
+    ('eid-money-envelopes', 'idea', 'Eid money envelopes', null, true, true, 40, '', '', '{}', '{}', array['/img/idea-eid-envelopes.webp'], 'Sketch of three Eid money envelopes'),
+    ('arabic-flash-cards', 'idea', 'Arabic flash cards', null, true, true, 50, '', '', '{}', '{}', array['/img/idea-flash-cards.webp'], 'Sketch of three Arabic letter cards'),
+    ('eid-gift-box', 'idea', 'Eid gift box', null, true, true, 60, '', '', '{}', '{}', array['/img/idea-gift-box.webp'], 'Sketch of an open gift box with dates, a tasbih and a prayer mat')
+) as v(id, kind, name, price_cents, visible, sketch, sort, summary, about, includes, sizes, images, alt)
+where not exists (select 1 from public.shop_settings)
+on conflict (id) do nothing;
+insert into public.shop_settings (id) values (true) on conflict (id) do nothing;
+create table if not exists public.shop_saved (
+    user_id    uuid not null references auth.users(id) on delete cascade,
+    product_id text not null references public.shop_products(id) on delete cascade on update cascade,
+    created_at timestamptz not null default now(),
+    primary key (user_id, product_id)
+);
+create index if not exists shop_saved_product on public.shop_saved (product_id);
+
+alter table public.shop_products enable row level security;
+alter table public.shop_settings enable row level security;
+alter table public.shop_saved    enable row level security;
+
+/** May the signed-in person manage the shop? The same rule as the Admin
+    Panel: on the admin list, confirmed email, signed in with Google. */
+create or replace function public.shop_is_admin()
+returns boolean language plpgsql stable security definer set search_path = public as $$
+declare uid uuid := auth.uid();
+begin
+    if uid is null or not public.admin_check(uid) or public.am_blocked() then return false; end if;
+    return exists (select 1 from auth.users u where u.id = uid and u.email_confirmed_at is not null)
+       and exists (select 1 from auth.identities i where i.user_id = uid and i.provider = 'google');
+end;
+$$;
+
+create or replace function public.shop_touch()
+returns trigger language plpgsql set search_path = public as $$
+begin new.updated_at := now(); return new; end;
+$$;
+
+/** Every shop change goes in the activity log (moving a product doesn't). */
+create or replace function public.shop_audit()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+    if auth.uid() is null then return null; end if; -- the SQL editor
+    if tg_table_name = 'shop_settings' then
+        perform public.admin_log(auth.uid(), 'shop_beta', null, null);
+    elsif tg_op = 'INSERT' then
+        perform public.admin_log(auth.uid(), 'shop_add', null, new.name);
+    elsif tg_op = 'DELETE' then
+        perform public.admin_log(auth.uid(), 'shop_delete', null, old.name);
+    elsif (to_jsonb(new) - 'sort' - 'updated_at') is distinct from (to_jsonb(old) - 'sort' - 'updated_at') then
+        perform public.admin_log(auth.uid(), 'shop_edit', null, new.name);
+    end if;
+    return null;
+end;
+$$;
+drop trigger if exists shop_products_touch on public.shop_products;
+create trigger shop_products_touch before update on public.shop_products for each row execute function public.shop_touch();
+drop trigger if exists shop_products_audit on public.shop_products;
+create trigger shop_products_audit after insert or update or delete on public.shop_products for each row execute function public.shop_audit();
+drop trigger if exists shop_settings_touch on public.shop_settings;
+create trigger shop_settings_touch before update on public.shop_settings for each row execute function public.shop_touch();
+drop trigger if exists shop_settings_audit on public.shop_settings;
+create trigger shop_settings_audit after update on public.shop_settings for each row execute function public.shop_audit();
+
+revoke all on public.shop_products, public.shop_settings, public.shop_saved from anon, authenticated;
+grant select on public.shop_products, public.shop_settings to anon, authenticated;
+grant insert, update, delete on public.shop_products to authenticated;
+grant update on public.shop_settings to authenticated;
+grant select, insert, delete on public.shop_saved to authenticated;
+revoke all on function public.shop_is_admin(), public.shop_touch(), public.shop_audit() from public, anon, authenticated;
+grant execute on function public.shop_is_admin() to authenticated;
+
+drop policy if exists "shop: visible products" on public.shop_products;
+create policy "shop: visible products" on public.shop_products for select to anon using (visible);
+drop policy if exists "shop: visible products or admin" on public.shop_products;
+create policy "shop: visible products or admin" on public.shop_products for select to authenticated using (visible or (select public.shop_is_admin()));
+drop policy if exists "shop: admin adds" on public.shop_products;
+create policy "shop: admin adds" on public.shop_products for insert to authenticated with check ((select public.shop_is_admin()));
+drop policy if exists "shop: admin edits" on public.shop_products;
+create policy "shop: admin edits" on public.shop_products for update to authenticated using ((select public.shop_is_admin())) with check ((select public.shop_is_admin()));
+drop policy if exists "shop: admin deletes" on public.shop_products;
+create policy "shop: admin deletes" on public.shop_products for delete to authenticated using ((select public.shop_is_admin()));
+drop policy if exists "shop: settings" on public.shop_settings;
+create policy "shop: settings" on public.shop_settings for select to anon, authenticated using (true);
+drop policy if exists "shop: admin settings" on public.shop_settings;
+create policy "shop: admin settings" on public.shop_settings for update to authenticated using ((select public.shop_is_admin())) with check ((select public.shop_is_admin()));
+drop policy if exists "shop: own saved" on public.shop_saved;
+create policy "shop: own saved" on public.shop_saved for all to authenticated
+    using (auth.uid() = user_id and not (select public.am_blocked())) with check (auth.uid() = user_id and not (select public.am_blocked()));
+
+-- Product photos. (Skipped where Supabase Storage doesn't exist, like the tests.)
+do $$
+begin
+    if to_regclass('storage.buckets') is null or to_regclass('storage.objects') is null then return; end if;
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+        values ('shop-images', 'shop-images', true, 3145728, array['image/webp', 'image/jpeg', 'image/png'])
+        on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+    execute 'drop policy if exists "shop images: admin reads" on storage.objects';
+    execute 'drop policy if exists "shop images: admin adds" on storage.objects';
+    execute 'drop policy if exists "shop images: admin deletes" on storage.objects';
+    execute $p$create policy "shop images: admin reads" on storage.objects for select to authenticated using (bucket_id = 'shop-images' and (select public.shop_is_admin()))$p$;
+    execute $p$create policy "shop images: admin adds" on storage.objects for insert to authenticated with check (bucket_id = 'shop-images' and (select public.shop_is_admin()))$p$;
+    execute $p$create policy "shop images: admin deletes" on storage.objects for delete to authenticated using (bucket_id = 'shop-images' and (select public.shop_is_admin()))$p$;
+end;
+$$;
