@@ -1043,7 +1043,47 @@ mark{background:color-mix(in srgb,var(--gold-bright) 35%,transparent);color:inhe
 
 .lang-list{display:grid;gap:6px}
 /* 3.0.6: "How did you hear about SalaamStreet?" (js/heard.js) */
-.heard-list{display:flex;flex-wrap:wrap;gap:8px;margin-block-start:12px}
+@media (min-width:600px){dialog.modal.heard-dialog{inline-size:min(calc(100vw - 48px),520px)}}
+.heard-dialog .modal-body{position:relative;padding:24px 22px 18px;text-align:center}
+.heard-x{position:absolute;inset-block-start:10px;inset-inline-end:10px;z-index:1}
+.heard-top{display:flex;flex-direction:column;align-items:center;gap:6px;padding-inline:28px;margin-block-end:16px}
+.heard-badge{
+  display:grid;place-items:center;inline-size:52px;block-size:52px;border-radius:16px;margin-block-end:4px;
+  background:linear-gradient(135deg,var(--primary-soft),color-mix(in srgb,var(--gold-bright) 22%,transparent));
+  color:var(--primary-strong);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 18%,transparent);
+}
+.heard-badge .ic{inline-size:26px;block-size:26px}
+.heard-top h2:focus{outline:none}
+.heard-top h2{font-size:1.32rem;line-height:1.25;letter-spacing:-.01em;text-wrap:balance}
+.heard-top p{font-size:.94rem;max-inline-size:38ch;text-wrap:pretty}
+.heard-scroll{overflow-y:auto;overscroll-behavior:contain;min-block-size:0;margin-inline:-22px;padding:2px 22px 4px}
+.heard-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.heard-opt{
+  position:relative;display:flex;align-items:center;gap:10px;min-block-size:56px;padding:10px 12px;text-align:start;
+  border-radius:14px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);
+  font-size:.9rem;font-weight:600;line-height:1.25;cursor:pointer;
+  transition:border-color .15s,background-color .15s,transform .12s,box-shadow .15s,opacity .2s;
+}
+.heard-opt-ic{flex:none;display:grid;place-items:center;inline-size:34px;block-size:34px;border-radius:10px;background:var(--surface);color:var(--primary)}
+.heard-opt-ic .ic{inline-size:18px;block-size:18px}
+.heard-opt-t{min-inline-size:0;overflow-wrap:break-word}
+.heard-opt-ok{display:none;margin-inline-start:auto;flex:none;color:var(--primary)}
+.heard-opt-ok .ic{inline-size:18px;block-size:18px}
+@media (hover:hover){.heard-opt:hover{border-color:var(--primary);background:var(--primary-soft)}}
+.heard-opt:active{transform:scale(.97)}
+.heard-opt:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.heard-opt.picked{border-color:var(--primary);background:var(--primary-soft);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 22%,transparent)}
+.heard-opt.picked .heard-opt-ic{background:var(--primary);color:var(--on-primary,#fff)}
+.heard-opt.picked .heard-opt-ok{display:block}
+.heard-done .heard-opt:not(.picked){opacity:.45}
+.heard-done .heard-opt,.heard-done .heard-skip{pointer-events:none}
+.heard-private{display:flex;align-items:center;justify-content:center;gap:6px;margin-block-start:14px;font-size:.78rem;color:var(--text-3)}
+.heard-private .ic{flex:none;inline-size:14px;block-size:14px}
+.heard-skip{margin-block-start:6px;align-self:center;min-inline-size:140px}
+@media (max-width:599px){.heard-dialog .modal-body{padding-block-start:20px}.heard-top h2{font-size:1.2rem}}
+@media (max-height:520px){.heard-badge{display:none}.heard-top{margin-block-end:10px}}
+@media (max-width:359px){.heard-list{gap:8px}.heard-opt{padding:8px 12px;min-block-size:50px;font-size:.86rem}.heard-opt-ic{display:none}}
+@media (prefers-reduced-motion:reduce){.heard-opt{transition:none}.heard-opt:active{transform:none}}
 .lang-opt{display:flex;align-items:center;gap:10px;min-block-size:52px;padding:10px 14px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:600;font-size:1rem;text-align:start}
 .lang-opt:hover{border-color:var(--primary)}
 .lang-opt > span:first-child{flex:1}

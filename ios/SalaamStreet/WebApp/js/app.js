@@ -357,7 +357,7 @@
     var dialogs = document.querySelectorAll("dialog.modal");
     Array.prototype.forEach.call(dialogs, function (dlg) {
       dlg.addEventListener("click", function (e) {
-        if (e.target === dlg) { // click landed on the backdrop area
+        if (e.target === dlg && !dlg.hasAttribute("data-stay")) { // click landed on the backdrop area (data-stay: ignored)
           var r = dlg.getBoundingClientRect();
           var inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
           if (!inside) dlg.close();

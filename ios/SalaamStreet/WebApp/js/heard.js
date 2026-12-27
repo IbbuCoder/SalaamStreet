@@ -23,6 +23,9 @@
 
   /** The answers, in the order shown. Keep in step with public.heard_sources(). */
   var SOURCES = ["search", "friend", "mosque", "instagram", "tiktok", "youtube", "whatsapp", "appstore", "ai", "other"];
+  /** An icon for each answer (from the app's own icon set). */
+  var ICONS = { search: "search", friend: "users", mosque: "mosque", instagram: "camera", tiktok: "volume", youtube: "play",
+    whatsapp: "chat", appstore: "apple", ai: "sparkle", other: "globe" };
   var KEY = "heard";           // SS.store: { at, source, via, sent, signup } — this device's answer
   var DELAY = 20000;           // a new device is asked after 20 s (or on its second page)
   var NEW_ACCOUNT_MS = 24 * 3600000; // an account this young was just created (email links can take a while)
@@ -96,17 +99,22 @@
 
   /* ── The sheet ────────────────────────────────────────────────── */
   function draw() {
-    var body = $("heard-body");
-    body.innerHTML =
+    var ic = function (n) { return '<svg class="ic" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };
+    $("heard-body").innerHTML =
       '<div class="sheet-handle" aria-hidden="true"></div>' +
-      '<div class="modal-head"><h2 id="heard-h">' + esc(t("heard.title")) + "</h2>" +
-        '<button class="icon-btn" type="button" data-heard="skip" aria-label="' + esc(t("heard.skip")) + '"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>' +
-      '<p class="muted">' + esc(t("heard.text")) + "</p>" +
-      '<div class="heard-list" role="group" aria-labelledby="heard-h">' + SOURCES.map(function (s) {
-        return '<button class="chip" type="button" data-heard="' + s + '"><span>' + esc(t("heard." + s)) + "</span></button>";
-      }).join("") + "</div>" +
-      '<p class="tiny muted mt-1">' + esc(t("heard.private")) + "</p>" +
-      '<div class="modal-actions"><button class="btn btn-ghost" type="button" data-heard="skip">' + esc(t("heard.skip")) + "</button></div>";
+      '<button class="icon-btn heard-x" type="button" data-heard="skip" aria-label="' + esc(t("heard.skip")) + '">' + ic("x") + "</button>" +
+      '<div class="heard-top">' +
+        '<span class="heard-badge" aria-hidden="true">' + ic("sparkle") + "</span>" +
+        '<h2 id="heard-h" tabindex="-1" autofocus>' + esc(t("heard.title")) + "</h2>" +
+        '<p class="muted" id="heard-sub">' + esc(t("heard.text")) + "</p></div>" +
+      '<div class="heard-scroll"><div class="heard-list" role="group" aria-labelledby="heard-h">' + SOURCES.map(function (s) {
+        return '<button class="heard-opt" type="button" data-heard="' + s + '">' +
+          '<span class="heard-opt-ic" aria-hidden="true">' + ic(ICONS[s]) + "</span>" +
+          '<span class="heard-opt-t">' + esc(t("heard." + s)) + "</span>" +
+          '<span class="heard-opt-ok" aria-hidden="true">' + ic("check") + "</span></button>";
+      }).join("") + "</div></div>" +
+      '<p class="heard-private">' + ic("lock") + "<span>" + esc(t("heard.private")) + "</span></p>" +
+      '<button class="btn btn-ghost heard-skip" type="button" data-heard="skip">' + esc(t("heard.skip")) + "</button>";
   }
 
   /** Nothing else is in the way right now. */
@@ -145,22 +153,29 @@
     draw();
     showing = true;
     var done = false;
-    function pick(source) {
+    function pick(source, btn) {
       if (done) return;
       done = true;
       answer(source);
-      if (dlg.open) dlg.close();
-      if (source !== "skip") SS.toast(t("heard.thanks"));
+      if (source === "skip" || !btn || !dlg.open) { if (dlg.open) dlg.close(); return; }
+      // A moment to see the tick on what they chose, then thank them.
+      btn.classList.add("picked");
+      btn.setAttribute("aria-pressed", "true");
+      dlg.classList.add("heard-done");
+      setTimeout(function () { if (dlg.open) dlg.close(); SS.toast(t("heard.thanks")); }, 450);
     }
     dlg.onclick = function (e) {
       var b = e.target.closest && e.target.closest("[data-heard]");
-      if (b) pick(b.getAttribute("data-heard"));
+      if (b) pick(b.getAttribute("data-heard"), b);
     };
+    // Only ✕ or Skip close it: not Esc (a tap outside is ignored in js/app.js, data-stay).
+    dlg.oncancel = function (e) { e.preventDefault(); };
     dlg.addEventListener("close", function closed() {
       dlg.removeEventListener("close", closed);
       showing = false;
       pending = null;
-      pick("skip"); // ✕, Esc or a tap outside: skipped (does nothing after an answer)
+      dlg.classList.remove("heard-done");
+      pick("skip"); // closed some other way (the browser insisting on Esc): skipped — does nothing after an answer
     });
     if (SS.openDialog) SS.openDialog(dlg); else dlg.showModal();
   }
