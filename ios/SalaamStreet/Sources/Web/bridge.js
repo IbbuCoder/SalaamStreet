@@ -416,6 +416,7 @@
     id: { live: "Hitung mundur salat di Layar Terkunci dan Dynamic Island", liveOff: "Nyalakan Aktivitas Langsung untuk SalaamStreet di Pengaturan iPhone.", inWord: "dalam", now: "Sekarang" },
     tr: { live: "Kilit Ekranında ve Dynamic Island'da namaz geri sayımı", liveOff: "iPhone Ayarları'nda SalaamStreet için Canlı Etkinlikler'i açın.", inWord: "içinde", now: "Şimdi" },
     fr: { live: "Compte à rebours de la prière sur l'écran verrouillé et dans la Dynamic Island", liveOff: "Activez les Activités en direct pour SalaamStreet dans les Réglages de l'iPhone.", inWord: "dans", now: "Maintenant" },
+    ru: { live: "Обратный отсчёт до намаза на экране блокировки и в Dynamic Island", liveOff: "Включите «Активности в реальном времени» для SalaamStreet в настройках iPhone.", inWord: "через", now: "Сейчас" },
   };
   function word(k) { var l = SS.i18n.getLocale(); return (WORDS[l] || WORDS.en)[k] || WORDS.en[k]; }
 

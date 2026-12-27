@@ -4,6 +4,9 @@
    uses offline (praytimes.js), in the device's own time zone. */
 
 export const FIVE = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+/** Only real browser push services (same list as public.push_endpoint_ok() in the schema). */
+const PUSH_HOST = /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
+export function pushEndpointOk(endpoint) { return typeof endpoint === "string" && PUSH_HOST.test(endpoint); }
 /** The function runs every 5 minutes; anything due in the last WINDOW minutes is sent once. */
 export const WINDOW = 10;
 

@@ -450,41 +450,83 @@ test("3.0.6: how people heard about SalaamStreet — anonymous answers, asked on
   assert.equal((await one("select count(*)::int as n from public.heard_accounts where user_id = $1", [ID.helper])).n, 0);
 });
 
-test("TEMPORARY (Nov 2026): the access code opens the Admin Panel as the owner, until it switches off", async () => {
-  const { CODE_ACCESS } = await load();
-  // A test code (the real one is never written down in the repo, only its hash in core.js).
-  const TEST = "test-code-123", HASH = require("crypto").createHash("sha256").update(TEST).digest("hex");
-  assert.match(CODE_ACCESS.sha256, /^[0-9a-f]{64}$/);
-  const before = Date.parse(CODE_ACCESS.until) - 86400000, after = Date.parse(CODE_ACCESS.until) + 1000;
-  const code = (c) => ({ "x-admin-code": c });
+test("the old admin access code no longer opens anything", async () => {
+  const mod = await load();
+  assert.equal(mod.CODE_ACCESS, undefined, "the access-code block is gone");
+  const { call, pg } = await setup();
+  const r = await call(null, { action: "me" }, null, { "x-admin-code": "anything" });
+  assert.equal(r.status, 401, "a code header without a sign-in is refused like any signed-out request");
+  assert.equal(r.body.error, "signed_out");
+  assert.equal((await pg.query("select count(*)::int as n from pg_proc where proname = 'admin_code_user'")).rows[0].n, 0);
+});
 
-  const on = await setup({ now: () => before, env: { ADMIN_CODE_SHA256: HASH } });
-  const me = await on.call(null, { action: "me" }, null, code(TEST));
-  assert.equal(me.status, 200, JSON.stringify(me.body));
-  assert.equal(me.body.admin, true);
-  assert.equal(me.body.email, users.owner.email.toLowerCase(), "acts as the owner's admin account");
-  assert.equal((await on.call(null, { action: "me" }, null, code(" " + TEST + " "))).status, 200, "spaces around it are fine");
-  const ban = await on.call(null, { action: "ban", id: ID.troll, days: 7, reason: "offensive_name" }, null, code(TEST));
-  assert.equal(ban.status, 200, JSON.stringify(ban.body));
-  assert.equal((await on.one("select admin_id from public.admin_audit where action = 'ban'")).admin_id, ID.owner, "logged under the owner");
-  const wrong = await on.call(null, { action: "overview" }, null, code(TEST + "x"));
-  assert.equal(wrong.status, 403);
-  assert.equal(wrong.body.error, "bad_code");
-  assert.equal((await on.call(null, { action: "overview" }, null, code(""))).body.error, "bad_code");
-  assert.equal((await on.call(null, { action: "me" })).status, 401, "no code and no sign-in: still refused");
-  const pre = await on.call(null, { action: "me" }, null, code(TEST));
-  assert.equal(pre.status, 200);
+test("finals: /finals sends anonymous study stats, and only admins see them on the Finals tab", async () => {
+  const { pg, call, one } = await setup();
+  const log = (device, session, events) => pg.query("select public.finals_log($1, $2, $3)", [device, session, JSON.stringify(events)]);
+  await pg.exec("set role anon;");
+  await log("devaaaaaaaa1", "sesaaaaaaaa1", [
+    { k: "visit", i: { ref: "instagram.com", device: "phone", os: "iOS", browser: "Safari", app: "browser", lang: "en", name: "Ali", ip: "1.2.3.4" } },
+    { k: "page", p: "home" }, { k: "page", p: "unit", u: 1 }, { k: "page", p: "test" },
+    { k: "quiz_start", p: "unit", u: 1 },
+    { k: "answer", u: 1, r: "What does FITT stand for?", ok: false },
+    { k: "answer", u: 1, r: "What does FITT stand for?", ok: true },
+    { k: "answer", u: 2, r: "Name a flexibility stretch", ok: true },
+    { k: "quiz_done", p: "unit", u: 1, n: 2, t: 3 },
+    { k: "card", u: 1, ok: true }, { k: "card", u: 1, ok: false },
+    { k: "game_start", p: "match" }, { k: "game_done", p: "match", n: 42 },
+    { k: "time", n: 90 }, { k: "time", n: 99999 },
+    { k: "robot" }, "junk",
+  ]);
+  await log("devbbbbbbbb2", "sesbbbbbbbb2", [{ k: "visit", i: { ref: "direct", device: "computer" } }, { k: "page", p: "home" },
+    { k: "answer", u: 1, r: "What does FITT stand for?", ok: false }, { k: "page", p: "<script>" }]);
+  await assert.rejects(log("Bad Device!", "sesaaaaaaaa1", [{ k: "page", p: "home" }]), /bad device/);
+  await assert.rejects(log("devaaaaaaaa1", "sesaaaaaaaa1", Array.from({ length: 61 }, () => ({ k: "page", p: "home" }))), /too many/);
+  assert.equal((await pg.query("select * from public.finals_events")).rows.length, 0, "the public can't read the events");
+  await assert.rejects(pg.query("select public.admin_finals($1, 7)", [ID.owner]), /permission denied/);
+  await pg.exec("reset role;");
 
-  const expired = await setup({ now: () => after, env: { ADMIN_CODE_SHA256: HASH } });
-  const late = await expired.call(null, { action: "me" }, null, code(TEST));
-  assert.equal(late.status, 401);
-  assert.equal(late.body.error, "code_off");
-  assert.equal((await expired.call("owner", { action: "me" })).status, 200, "signing in still works after it's off");
+  // Only the allowed facts are kept: no names or IP addresses, junk dropped, time capped.
+  const visit = await one("select info from public.finals_events where kind = 'visit' and device = 'devaaaaaaaa1'");
+  assert.deepEqual(Object.keys(visit.info).sort(), ["app", "browser", "device", "lang", "os", "ref"]);
+  assert.equal((await one("select count(*)::int as n from public.finals_events where device = 'devaaaaaaaa1'")).n, 15);
+  assert.equal((await one("select max(num)::int as n from public.finals_events where kind = 'time'")).n, 600);
+  assert.equal((await one("select count(*)::int as n from public.finals_events where kind = 'page' and page is null")).n, 1, "a bad page name is dropped, the view still counts");
 
-  const killed = await setup({ now: () => before, env: { ADMIN_CODE_SHA256: HASH, ADMIN_CODE_DISABLED: "1" } });
-  assert.equal((await killed.call(null, { action: "me" }, null, code(TEST))).body.error, "code_off", "the secret switches it off at once");
+  // Old events go on a new day's first event.
+  await pg.query("insert into public.finals_events (at, day, device, session, kind) values (now() - interval '100 days', current_date - 100, 'devold000001', 'sesold000001', 'page')");
+  await pg.query("delete from public.finals_events where day = (now() at time zone 'America/Chicago')::date and device = 'devbbbbbbbb2'");
+  await pg.query("update public.finals_events set day = day - 1 where device = 'devaaaaaaaa1'");
+  await pg.exec("set role anon;");
+  await log("devbbbbbbbb2", "sesbbbbbbbb3", [{ k: "page", p: "home" }]);
+  await pg.exec("reset role;");
+  assert.equal((await one("select count(*)::int as n from public.finals_events where device = 'devold000001'")).n, 0);
+  await pg.query("update public.finals_events set day = day + 1 where device = 'devaaaaaaaa1'");
 
-  await on.pg.exec("set role authenticated;");
-  await assert.rejects(on.pg.query("select public.admin_code_user()"), /permission denied/, "only the server can ask who the code acts as");
-  await on.pg.exec("reset role;");
+  const f = await call("owner", { action: "finals", days: 7 });
+  assert.equal(f.status, 200, JSON.stringify(f.body));
+  assert.equal(f.body.days, 7);
+  assert.equal(f.body.live, 2);
+  assert.equal(f.body.totals.devices_today, 2);
+  assert.equal(f.body.range.sessions, 2);
+  assert.equal(f.body.range.answers, 3);
+  assert.equal(f.body.range.right, 2);
+  assert.equal(f.body.range.cards_known, 1);
+  assert.equal(f.body.range.quizzes_done, 1);
+  assert.equal(f.body.range.avg_score, 67);
+  assert.equal(f.body.range.minutes, 12);
+  assert.equal(f.body.per_day.length, 30);
+  assert.equal(f.body.hours.length, 24);
+  assert.equal(f.body.sources.ref["instagram.com"], 1);
+  assert.equal(f.body.sources.device.phone, 1);
+  assert.equal(f.body.pages.home, 2);
+  assert.deepEqual(f.body.units.find((u) => u.unit === 1), { unit: 1, opens: 1, answers: 2, right: 1, cards_known: 1, cards_learning: 1 });
+  assert.deepEqual(f.body.questions[0], { q: "What does FITT stand for?", unit: 1, answers: 2, misses: 1 });
+  assert.equal(f.body.questions.length, 1, "questions nobody missed aren't listed");
+  assert.deepEqual(f.body.games, [{ game: "match", started: 1, done: 1, best_secs: 42 }]);
+  assert.equal(f.body.quizzes.buckets["60s"], 1);
+  assert.equal(f.body.recent.length, 2);
+  assert.equal(f.body.recent.find((s) => s.device === "devaaa").best, 67);
+  assert.equal((await call("owner", { action: "finals", days: 5 })).status, 400);
+  assert.equal((await call("owner", { action: "finals", days: 1 })).status, 200);
+  assert.equal((await call("user", { action: "finals" })).status, 403, "admins only");
 });

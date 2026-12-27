@@ -59,7 +59,15 @@ function edition(id, n) {
 /**
  * Route the Qur'an text, tafsir, audio and hadith APIs on a Playwright context.
  * opts.log: array that receives "text n eds" / "tafsir n" / "audio g" / "hadith edition[/n]" for each successful response.
- * opts.delay: ms per request. opts.fail(kind, key, attempt) → true to answer 500.
+ * opts.delay: ms per request. opts.fail(kind, key, attempt, host) → true to answer 500;
+ * a number answers with that status instead (e.g. 404). opts.hang(kind, key, host)
+ * → true never answers (a stalled connection).
+ * Like the real cdn.islamic.network, the audio CDN sends no CORS header: an
+ * <audio> element can play it but fetch() is blocked (Playwright's fulfilled
+ * responses skip CORS checks, so the block is simulated here). opts.cdnCors:
+ * true pretends the CDN allows it. The download mirrors (everyayah.com and
+ * mirrors.quranicaudio.com/everyayah, files named SSSAAA.mp3) allow it; their
+ * requests are logged as "audio <global ayah number>" too.
  * opts.stats: { active, max } concurrency counters.
  * Returns { attempts, stats, net }: set net.offline = true to fail every request
  * (Playwright's context.setOffline() alone doesn't stop routed requests).
@@ -84,10 +92,16 @@ async function routeQuranApis(context, opts = {}) {
     } else if ((m = u.pathname.match(/en-tafisr-ibn-kathir\/(\d+)\.json$/))) {
       const n = +m[1];
       kind = "tafsir"; key = String(n);
-      body = JSON.stringify({ ayahs: Array.from({ length: SURAHS[n - 1].ayahs }, (_, i) => ({ surah: n, ayah: i + 1, text: `Offline commentary for ${n}:${i + 1}` })) });
+      // The real file's shape: a plain list, with the numbers as strings.
+      body = JSON.stringify(Array.from({ length: SURAHS[n - 1].ayahs }, (_, i) => ({ surah: String(n), ayah: String(i + 1), text: `Offline commentary for ${n}:${i + 1}` })));
     } else if (u.hostname === "cdn.islamic.network" && (m = u.pathname.match(/\/quran\/audio\/(\d+)\/([^/]+)\/(\d+)\.mp3$/))) {
+      const type0 = route.request().resourceType();
+      if (!opts.cdnCors && (type0 === "fetch" || type0 === "xhr")) return route.abort("failed"); // blocked by CORS
       if (m[1] !== "128") return route.fulfill({ status: 404, body: "nf" });
       kind = "audio"; key = m[3]; body = mp3; type = "audio/mpeg";
+    } else if ((u.hostname === "everyayah.com" && (m = u.pathname.match(/^\/data\/([^/]+)\/(\d{3})(\d{3})\.mp3$/))) ||
+      (u.hostname === "mirrors.quranicaudio.com" && (m = u.pathname.match(/^\/everyayah\/([^/]+)\/(\d{3})(\d{3})\.mp3$/)))) {
+      kind = "audio"; key = String(OFFSETS[+m[2] - 1] + +m[3]); body = mp3; type = "audio/mpeg";
     } else if (u.hostname === "cdn.jsdelivr.net" && (m = u.pathname.match(/hadith-api@1\/editions\/((eng|ara)-[a-z]+)(?:\/(\d+))?\.min\.json$/))) {
       // hadith-api: a whole edition, or one hadith; 3 hadith per collection is enough for the tests.
       kind = "hadith"; key = m[1] + (m[3] ? "/" + m[3] : "");
@@ -105,7 +119,9 @@ async function routeQuranApis(context, opts = {}) {
     stats.max = Math.max(stats.max, stats.active);
     try {
       if (opts.delay) await new Promise((r) => setTimeout(r, opts.delay));
-      if (opts.fail && opts.fail(kind, key, attempts[id])) return await route.fulfill({ status: 500, body: "oops" });
+      if (opts.hang && opts.hang(kind, key, u.hostname)) return await new Promise(() => {}); // never answers
+      const bad = opts.fail && opts.fail(kind, key, attempts[id], u.hostname);
+      if (bad) return await route.fulfill({ status: typeof bad === "number" ? bad : 500, body: "oops" });
       if (opts.log) opts.log.push(id);
       await route.fulfill({ status: 200, contentType: type, body });
     } catch (e) { /* page went away mid-request */ } finally { stats.active--; }
@@ -113,4 +129,4 @@ async function routeQuranApis(context, opts = {}) {
   return { attempts, stats, net };
 }
 
-module.exports = { SURAHS, silentMp3, testPdf, routeQuranApis };
+module.exports = { SURAHS, OFFSETS, silentMp3, testPdf, routeQuranApis };

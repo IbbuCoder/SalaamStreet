@@ -28,7 +28,10 @@
     "js/vendor/pdfjs/wasm/jbig2.wasm", "js/vendor/pdfjs/wasm/openjpeg.wasm", "js/vendor/pdfjs/wasm/qcms_bg.wasm"];
   var PDFJS_WASM = "js/vendor/pdfjs/wasm/";
   var MB = 1048576;
-  var cfg = { parallel: 4, tries: 3, retryDelay: 800, timeout: 30000 };
+  // giveUpAfter: this many files failing in a row means the server is down or
+  // blocking us, so the download stops instead of trying every remaining file.
+  var cfg = { parallel: 4, tries: 3, retryDelay: 800, timeout: 30000, giveUpAfter: 8 };
+  var MAX_FAILED = 200; // failed files remembered per job (the count is always exact)
 
   /* ── Size estimates (shown before downloading; real sizes replace them) ──
      Text: whole-Qur'an MB per edition. Audio: seconds of recitation per mushaf
@@ -36,7 +39,7 @@
      weighted by the page each surah starts on in the 604-page Madani mushaf. */
   var TEXT_MB = {
     "quran-uthmani": 1.4, "en.transliteration": 0.9, "en.sahih": 0.8, "ur.jalandhry": 1.3, "id.indonesian": 0.9,
-    "tr.diyanet": 0.8, "bn.bengali": 2.2, "fr.hamidullah": 0.9, "ms.basmeih": 0.9, "es.cortes": 0.8, "de.bubenheim": 0.9,
+    "tr.diyanet": 0.8, "bn.bengali": 2.2, "fr.hamidullah": 0.9, "ru.kuliev": 1.4, "ms.basmeih": 0.9, "es.cortes": 0.8, "de.bubenheim": 0.9,
   };
   var TAFSIR_MB = 16;
   var SEC_PER_PAGE = { "ar.alafasy": 105, "ar.husary": 130, "ar.abdulbasitmurattal": 150, "ar.minshawi": 135 };
@@ -84,11 +87,34 @@
     if (navigator.onLine === false) return "offline";
     return "failed";
   }
+  /** fetch() that gives up after cfg.timeout. A caller's own signal (pause)
+      still stops it too: both share one controller, so neither replaces the other. */
   function fetchWithTimeout(url, opts) {
+    opts = Object.assign({}, opts || {});
+    var outer = opts.signal, timedOut = false;
     var ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, cfg.timeout) : null;
-    opts = Object.assign({ signal: ctrl ? ctrl.signal : undefined }, opts || {});
-    return fetch(url, opts).finally(function () { if (timer) clearTimeout(timer); });
+    var timer = ctrl ? setTimeout(function () { timedOut = true; ctrl.abort(); }, cfg.timeout) : null;
+    function stop() { if (ctrl) ctrl.abort(); }
+    if (ctrl) {
+      if (outer && outer.aborted) stop();
+      else if (outer) outer.addEventListener("abort", stop);
+      opts.signal = ctrl.signal;
+    }
+    return fetch(url, opts).catch(function (e) {
+      throw timedOut ? err("timeout", e) : e;
+    }).finally(function () {
+      if (timer) clearTimeout(timer);
+      if (outer) outer.removeEventListener("abort", stop);
+    });
+  }
+  /** A short code for why one file failed (shown to the person and logged):
+      http-404, http-503, network (blocked by CORS or no connection), timeout, bad-response… */
+  function failCode(e) {
+    if (!e) return "failed";
+    if (typeof e.code === "string" && e.code !== "failed") return e.code;
+    if (e.name === "AbortError") return "timeout";
+    if (e.name === "TypeError") return "network"; // what fetch() throws for CORS blocks and dropped connections
+    return "failed";
   }
   function fetchJson(url) {
     return fetchWithTimeout(url, { headers: { Accept: "application/json" } }).then(function (res) {
@@ -225,11 +251,14 @@
     }
     job.status = d.status || "queued";
     job.reason = d.reason || "";
+    job.failed = d.failed || [];
+    job.failedCount = d.failedCount || job.failed.length;
     if (!restoring) persistJob(job);
     return job;
   }
   function persistJob(job) {
-    return idb.put("meta", "job:" + job.id, { id: job.id, kind: job.kind, params: job.params, status: job.status, reason: job.reason, at: job.at })
+    return idb.put("meta", "job:" + job.id, { id: job.id, kind: job.kind, params: job.params, status: job.status, reason: job.reason, at: job.at,
+      failed: (job.failed || []).slice(0, MAX_FAILED), failedCount: job.failedCount || 0 })
       .catch(function () { /* reported by the job itself */ });
   }
   function dropJob(job) {
@@ -300,6 +329,8 @@
     job.halt = null;
     job.status = "running";
     job.reason = "";
+    job.failed = []; // filled again by this run: a retry tries only what is still missing
+    job.failedCount = 0;
     job.abort = typeof AbortController === "function" ? new AbortController() : null;
     persistJob(job);
     emit();
@@ -313,7 +344,13 @@
       emit();
       return pump(job, queue);
     }).then(function () {
-      if (!job.halt) job.status = "done";
+      if (job.halt) return;
+      if (job.failedCount) {
+        // Everything else is stored; say exactly which files are missing.
+        job.status = "error";
+        job.reason = "partial";
+        if (window.console) console.warn("[SalaamStreet offline] " + job.id + ": " + job.failedCount + " of " + job.total + " files failed; the rest were saved.", job.failed);
+      } else job.status = "done";
     });
   }
 
@@ -322,16 +359,32 @@
     return new Promise(function (resolve) {
       var active = 0;
       function finish() { if (!active && (job.halt || !queue.length)) resolve(); }
+      var streak = 0; // failures in a row
       function launch() {
         while (!job.halt && active < cfg.parallel && queue.length) {
           (function (u) {
             active++;
             attempt(job, function () { return kind.perform(job, u); }).then(function (bytes) {
+              streak = 0;
               job.done++;
               job.bytes += bytes || 0;
               emit();
             }, function (e) {
-              if (!job.halt) halt(job, classify(e));
+              if (job.halt) return;
+              var why = classify(e);
+              // A full disk, a lost connection or unusable storage stops everything.
+              if (why === "quota" || why === "offline" || why === "storage") { halt(job, why); return; }
+              // One file failing doesn't stop the others: note it and carry on.
+              var code = failCode(e), info = kind.describe ? kind.describe(job, u) : { unit: String(u) };
+              info.why = code;
+              job.failedCount++;
+              if (job.failed.length < MAX_FAILED) job.failed.push(info);
+              if (window.console) console.warn("[SalaamStreet offline] " + job.id + ": couldn't download " + (info.label || info.unit) + " — " + code + (e && e.url ? " (" + e.url + ")" : ""), e);
+              emit();
+              if (++streak >= cfg.giveUpAfter) {
+                if (window.console) console.error("[SalaamStreet offline] " + job.id + ": " + streak + " files failed in a row — stopping. The server may be down or blocking downloads.");
+                halt(job, "failed");
+              }
             }).then(function () { active--; launch(); finish(); });
           })(queue.shift());
         }
@@ -368,6 +421,7 @@
       return job.params.editions.filter(function (ed) { return !pack("text:" + ed, "text").have[n]; });
     },
     skip: function (job, n) { return !KINDS.text.missing(job, n).length; },
+    describe: function (job, n) { return { s: n, label: "surah " + n }; },
     doneBytes: function (job) {
       return job.params.editions.reduce(function (s, ed) { return s + packBytes(state.packs["text:" + ed]); }, 0);
     },
@@ -417,7 +471,8 @@
   function tafsirSurah(n) {
     var mirrors = SS.TAFSIR_MIRRORS.slice(), count = surahCount(n);
     function clean(json) {
-      var list = json && (json.ayahs || json.tafsirs);
+      // The per-surah file is a plain list [{ text, ayah, surah }, …]; older copies wrapped it in { ayahs } / { tafsirs }.
+      var list = Array.isArray(json) ? json : json && (json.ayahs || json.tafsirs);
       if (!Array.isArray(list)) throw err("bad-response");
       var texts = [];
       for (var i = 0; i < count; i++) texts.push("");
@@ -460,6 +515,7 @@
   KINDS.tafsir = {
     units: function () { return range(1, 114); },
     skip: function (job, n) { return !!pack("tafsir", "tafsir").have[n]; },
+    describe: function (job, n) { return { s: n, label: "tafsir of surah " + n }; },
     doneBytes: function () { return packBytes(state.packs.tafsir); },
     perform: function (job, n) {
       return tafsirSurah(n).then(function (texts) {
@@ -486,6 +542,15 @@
   function audioNetUrl(reciter, bitrate, g) {
     return SS.AUDIO_URL.replace("{bitrate}", String(bitrate)).replace("{edition}", reciter).replace("{ayah}", String(g));
   }
+  function pad3(n) { return ("00" + n).slice(-3); }
+  /** Where one ayah can be downloaded from, best first: the CORS-friendly
+      mirrors (see SS.AUDIO_DL_FOLDERS in core.js), then the streaming CDN. */
+  function audioSources(reciter, bitrate, s, a) {
+    var out = [], folder = (SS.AUDIO_DL_FOLDERS || {})[reciter];
+    if (folder) (SS.AUDIO_DL_MIRRORS || []).forEach(function (m) { out.push(m + "/" + folder[0] + "/" + pad3(s) + pad3(a) + ".mp3"); });
+    if (bitrate) out.push(audioNetUrl(reciter, bitrate, SS.globalAyahNumber(s, a)));
+    return out;
+  }
   function openCache(name) {
     if (!window.caches) return Promise.reject(err("storage"));
     return caches.open(name).catch(function (e) { throw err("storage", e); });
@@ -502,11 +567,16 @@
         return list[i];
       });
     }
+    // Reciters with a mirror folder don't need the probe (a fetch the CDN's missing CORS header blocks).
+    var folder = (SS.AUDIO_DL_FOLDERS || {})[reciter];
+    if (folder) return Promise.resolve(folder[1]);
     return probe(0);
   }
   KINDS.audio = {
     prepare: function (job) {
       var p = job.params;
+      var folder = (SS.AUDIO_DL_FOLDERS || {})[p.reciter];
+      if (folder && p.bitrate !== folder[1]) p.bitrate = folder[1]; // the mirror's bitrate (older jobs may hold a probed one)
       var bitrate = p.bitrate ? Promise.resolve(p.bitrate) : findBitrate(p.reciter).then(function (b) { p.bitrate = b; persistJob(job); return b; });
       return Promise.all([bitrate, openCache(AUDIO_CACHE).then(function (c) { return c.keys(); })]).then(function (r) {
         var have = {};
@@ -542,6 +612,7 @@
       });
       return out;
     },
+    describe: function (job, u) { return { s: u[0], a: u[1], label: "ayah " + u[0] + ":" + u[1] }; },
     skip: function (job, u) {
       var pk = pack("audio:" + job.params.reciter, "audio");
       return !!pk.have[u[0]] || !!job.cached[audioKey(job.params.reciter, SS.globalAyahNumber(u[0], u[1]))];
@@ -553,11 +624,37 @@
     },
     perform: function (job, u) {
       var p = job.params, g = SS.globalAyahNumber(u[0], u[1]);
-      return fetchWithTimeout(audioNetUrl(p.reciter, p.bitrate, g), { signal: job.abort ? job.abort.signal : undefined }).then(function (res) {
-        if (!res.ok) throw err("http-" + res.status);
-        return res.blob();
-      }).then(function (blob) {
-        if (!blob.size) throw err("bad-response");
+      var urls = audioSources(p.reciter, p.bitrate, u[0], u[1]);
+      // Start from the source that last worked; on failure try the next one.
+      var first = Math.min(job.src || 0, urls.length - 1), errors = [];
+      function from(k) {
+        if (k >= urls.length) {
+          // Report the most telling reason: a server status beats a blocked/failed connection.
+          var best = errors.filter(function (e) { return /^http-/.test(e.code); })[0] || errors[0];
+          throw best;
+        }
+        var url = urls[(first + k) % urls.length];
+        return fetchWithTimeout(url, { signal: job.abort ? job.abort.signal : undefined }).then(function (res) {
+          if (!res.ok) throw err("http-" + res.status);
+          var type = res.headers.get("content-type") || "";
+          if (/text\/html|xml|json/i.test(type)) throw err("bad-response"); // an error page, not audio
+          return res.blob().then(function (blob) {
+            if (!blob.size) throw err("bad-response");
+            return blob;
+          });
+        }).then(function (blob) {
+          job.src = (first + k) % urls.length;
+          return blob;
+        }, function (e) {
+          if (job.halt) throw e;
+          var c = failCode(e), wrapped = e && e.code === c ? e : err(c, e);
+          wrapped.url = url;
+          errors.push(wrapped);
+          if (classify(e) === "offline") throw wrapped;
+          return from(k + 1);
+        });
+      }
+      return from(0).then(function (blob) {
         guard(job);
         var stored = new Response(blob, { headers: { "Content-Type": "audio/mpeg", "Content-Length": String(blob.size) } });
         return openCache(AUDIO_CACHE).then(function (c) { return c.put(audioKey(p.reciter, g), stored); }).then(function () {
@@ -594,6 +691,7 @@
       return c ? [c.eng, c.ara] : [];
     },
     skip: function (job, ed) { return !!pack("hadith:" + job.params.collection, "hadith").have[ed]; },
+    describe: function (job, ed) { return { ed: ed, label: ed }; },
     doneBytes: function (job) { return packBytes(state.packs["hadith:" + job.params.collection]); },
     perform: function (job, ed) {
       return fetchJson(SS.HADITH_BASE + "/" + ed + ".min.json").then(function (json) {
@@ -1069,7 +1167,7 @@
     pdfjsWasmUrl: function () { return new URL(PDFJS_WASM, location.href).href; },
     /** Human message key for a job's stop reason. */
     reasonKey: function (reason) {
-      return { quota: "off.errQuota", offline: "off.errOffline", storage: "off.errStorage", failed: "off.errFailed" }[reason] || "";
+      return { quota: "off.errQuota", offline: "off.errOffline", storage: "off.errStorage", failed: "off.errFailed", partial: "off.errPartial" }[reason] || "";
     },
   };
 

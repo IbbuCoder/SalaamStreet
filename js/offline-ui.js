@@ -57,8 +57,51 @@
     if (job.status === "queued") return t("off.queued");
     if (job.status === "paused") return t("off.paused");
     if (job.status === "offline") return t("off.errOffline");
-    if (job.status === "error") return t(off().reasonKey(job.reason) || "off.errFailed");
+    if (job.status === "error") return errorText(job);
     return t("off.downloading");
+  }
+  /** What went wrong, in words: how many files failed, or why everything stopped. */
+  function errorText(job) {
+    var n = job.failedCount || (job.failed || []).length;
+    if (job.reason === "partial") return f("off.errPartial", { n: num(n, 0) });
+    if (job.reason === "failed" && n) return t("off.errSource");
+    return t(off().reasonKey(job.reason) || "off.errFailed");
+  }
+  /** A failed file's reason code (from js/offline.js) → words. */
+  function whyText(code) {
+    var m = /^http-(\d+)$/.exec(code || "");
+    if (m) return m[1] === "404" ? t("off.why404") : f("off.whyHttp", { code: m[1] });
+    if (code === "network") return t("off.whyNetwork");
+    if (code === "timeout") return t("off.whyTimeout");
+    if (code === "bad-response" || code === "tafsir-mismatch") return t("off.whyBad");
+    return t("off.whyOther");
+  }
+  var SHOW_FAILED = 8; // lines listed; the rest are counted
+  /** The files that didn't download, grouped by surah and reason:
+      "Al-Baqarah 2:255, 2:256 — not on the server (404)". */
+  function failedList(job) {
+    var list = job.failed || [], total = job.failedCount || list.length;
+    if (!list.length) return "";
+    var groups = [], byKey = {};
+    list.forEach(function (x) {
+      var k = (x.s || x.ed || "") + "|" + x.why, g = byKey[k];
+      if (!g) {
+        var name = x.s ? SS.ui.surahName(SS.SURAHS[x.s - 1]) : x.ed || x.unit || "";
+        g = byKey[k] = { name: name, s: x.s, ayahs: [], why: x.why };
+        groups.push(g);
+      }
+      if (x.a) g.ayahs.push(x.s + ":" + x.a);
+    });
+    var shown = 0, items = "";
+    groups.slice(0, SHOW_FAILED).forEach(function (g) {
+      var what = g.ayahs.length ? g.name + " " + g.ayahs.slice(0, 6).join(", ") + (g.ayahs.length > 6 ? "…" : "") : g.name + (g.s ? " (" + g.s + ")" : "");
+      shown += g.ayahs.length || 1;
+      items += "<li><bdi>" + esc(what) + "</bdi> — " + esc(whyText(g.why)) + "</li>";
+    });
+    var more = total - Math.min(shown, total);
+    if (groups.length > SHOW_FAILED || more > 0) items += '<li class="tiny">' + esc(f("off.andMore", { n: num(Math.max(more, 1), 0) })) + "</li>";
+    return '<details class="off-failed" data-key="failed-' + esc(job.id) + '"><summary class="tiny">' +
+      esc(f("off.failedTitle", { n: num(total, 0) })) + '</summary><ul class="tiny off-failed-ul">' + items + "</ul></details>";
   }
   /** Progress block for a running/paused/failed job. */
   function jobBlock(job, unitKey) {
@@ -70,7 +113,8 @@
       : btn("resume", t(err ? "common.retry" : "off.resume"), { arg: job.id, icon: err ? "refresh" : "play" });
     return '<div class="off-job' + (err ? " is-error" : "") + '">' + bar(done, total) +
       '<div class="off-job-row"><span class="tiny" aria-live="polite"><b>' + esc(statusText(job)) + "</b> · " + esc(counts) + "</span>" +
-      '<span class="off-acts">' + acts + btn("cancel", t("common.cancel"), { arg: job.id, cls: "btn-ghost" }) + "</span></div></div>";
+      '<span class="off-acts">' + acts + btn("cancel", t("common.cancel"), { arg: job.id, cls: "btn-ghost" }) + "</span></div>" +
+      (job.status === "error" ? failedList(job) : "") + "</div>";
   }
   function row(ic, title, sub, right, extra) {
     return '<div class="off-row"><span class="w-ic">' + icon(ic) + '</span><span class="off-main"><span class="w-title">' + title + "</span>" +
@@ -736,7 +780,7 @@
       now[j.id] = j.status;
       var was = lastStatus[j.id];
       if (was === j.status) return;
-      if (j.status === "error") SS.toast(t(off().reasonKey(j.reason) || "off.errFailed"));
+      if (j.status === "error") SS.toast(errorText(j));
       else if (j.status === "offline" && was) SS.toast(t("off.errOffline"));
     });
     // A job that has gone without being cancelled or removed has finished.

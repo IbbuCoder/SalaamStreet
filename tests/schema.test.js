@@ -117,7 +117,7 @@ async function asAnon(pg, sql, params) {
   await pg.exec(`set role anon; select set_config('request.jwt.claim.sub', '', false);`);
   try { return await pg.query(sql, params); } finally { await pg.exec("reset role;"); }
 }
-const SUB = { endpoint: "https://push.example.com/abc", keys: { p256dh: "BPk", auth: "au" } };
+const SUB = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "BPk", auth: "au" } };
 
 test("push reminders: guests register and remove their own device; nobody can read the table", async () => {
   const pg = await db();
@@ -140,7 +140,12 @@ test("push reminders: guests register and remove their own device; nobody can re
   await assert.rejects(asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`,
     [JSON.stringify({ ...SUB, endpoint: "http://insecure" }), JSON.stringify(prefs)]));
   await assert.rejects(asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`,
-    [JSON.stringify({ ...SUB, endpoint: "https://x/2" }), JSON.stringify({ ...prefs, lat: 123 })]));
+    [JSON.stringify({ ...SUB, endpoint: "https://fcm.googleapis.com/fcm/send/2" }), JSON.stringify({ ...prefs, lat: 123 })]));
+  // Only real push services: any other https address is refused.
+  for (const bad of ["https://victim.example.com/", "https://fcm.googleapis.com.evil.com/x", "https://evil.com/?https://fcm.googleapis.com/"]) {
+    await assert.rejects(asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`,
+      [JSON.stringify({ ...SUB, endpoint: bad }), JSON.stringify(prefs)]), /unsupported push service/, bad);
+  }
   // 3.1: the daily Qur'an reminder's time and the day the goal was met.
   await asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`, [JSON.stringify(SUB), JSON.stringify({ ...prefs, quranTime: "20:30", quranDone: "2026-10-07" })]);
   rows = (await pg.query(`select quran_time, quran_done::text from public.push_subscriptions`)).rows;
@@ -153,4 +158,57 @@ test("push reminders: guests register and remove their own device; nobody can re
   await asAnon(pg, `select public.push_unregister($1)`, [SUB.endpoint]);
   rows = (await pg.query(`select * from public.push_subscriptions`)).rows;
   assert.equal(rows.length, 0);
+});
+
+test("shop: only admins signed in with Google manage products; everyone reads the visible ones; saved is private", async () => {
+  const pg = await db();
+  await pg.exec(`
+    alter table auth.users add column email_confirmed_at timestamptz;
+    create table auth.identities (user_id uuid, provider text);
+    revoke all on public.shop_products, public.shop_settings, public.shop_saved, public.admin_audit from authenticated;`);
+  assert.deepEqual((await pg.query(`select kind, count(*)::int as n from public.shop_products where visible and status = 'soon' group by kind order by kind`)).rows, [{ kind: "idea", n: 6 }, { kind: "product", n: 5 }]);
+  await pg.exec(`delete from public.shop_products`);
+  await pg.exec(SQL); // the grants exactly as they ship
+  assert.equal((await pg.query(`select count(*)::int as n from public.shop_products`)).rows[0].n, 0, "deleted products don't come back when the file runs again");
+  await pg.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, 'boss@x.io', now()), ($2, 'b@x.io', now())`, [A, B]);
+  await pg.query(`insert into public.app_admins (email_hash) values (sha256(convert_to('boss@x.io', 'UTF8')))`);
+  const add = (uid, id, extra) => as(pg, uid, `insert into public.shop_products (id, name, visible${extra ? ", " + extra[0] : ""}) values ($1, $1, $2${extra ? ", " + extra[1] : ""})`, [id, id !== "hidden"]);
+  const refused = /row-level security|permission denied/;
+
+  await assert.rejects(add(A, "mat"), refused); // on the list, but not signed in with Google
+  await pg.query(`insert into auth.identities values ($1, 'google'), ($2, 'google')`, [A, B]);
+  await assert.rejects(add(B, "mat"), refused); // Google, but not an admin
+  await add(A, "mat");
+  await add(A, "hidden");
+  await assert.rejects(add(A, "x1", ["status", "'sale'"]), /shop_sale_needs_link/);
+  await assert.rejects(add(A, "x2", ["buy_url", "'javascript:alert(1)'"]), /check constraint/);
+  await assert.rejects(add(A, "x3", ["images", "array['https://evil.example/a.png']"]), /check constraint/);
+  await add(A, "x4", ["images", "array['/img/a.webp','x4/b-1.jpg']"]);
+
+  const ids = async (uid) => (await as(pg, uid, `select id from public.shop_products order by id`)).rows.map((r) => r.id);
+  assert.deepEqual(await ids(A), ["hidden", "mat", "x4"]);
+  assert.deepEqual(await ids(B), ["mat", "x4"]);
+  await pg.exec("set role anon");
+  try {
+    assert.deepEqual((await pg.query(`select id from public.shop_products order by id`)).rows.map((r) => r.id), ["mat", "x4"]);
+    await assert.rejects(pg.query(`insert into public.shop_products (id, name) values ('y', 'y')`), refused);
+    await assert.rejects(pg.query(`select * from public.shop_saved`), refused);
+  } finally { await pg.exec("reset role"); }
+
+  await as(pg, B, `update public.shop_products set name = 'hacked'`);
+  await as(pg, B, `delete from public.shop_products`);
+  await as(pg, B, `update public.shop_settings set beta_text = 'hacked'`);
+  assert.equal((await pg.query(`select count(*)::int as n from public.shop_products where name <> 'hacked'`)).rows[0].n, 3);
+  assert.notEqual((await pg.query(`select beta_text from public.shop_settings`)).rows[0].beta_text, "hacked");
+
+  await as(pg, B, `insert into public.shop_saved (user_id, product_id) values ($1, 'mat')`, [B]);
+  await assert.rejects(as(pg, B, `insert into public.shop_saved (user_id, product_id) values ($1, 'mat')`, [A]), refused);
+  assert.equal((await as(pg, A, `select * from public.shop_saved`)).rows.length, 0); // not even an admin
+
+  await as(pg, A, `update public.shop_products set sort = 5 where id = 'mat'`); // moving isn't logged
+  await as(pg, A, `update public.shop_products set name = 'Prayer mat' where id = 'mat'`);
+  await as(pg, A, `delete from public.shop_products where id = 'mat'`);
+  assert.equal((await as(pg, B, `select * from public.shop_saved`)).rows.length, 0);
+  const log = (await pg.query(`select action, detail from public.admin_audit where action like 'shop%' order by id`)).rows.map((r) => r.action + ":" + r.detail);
+  assert.deepEqual(log, ["shop_add:mat", "shop_add:hidden", "shop_add:x4", "shop_edit:Prayer mat", "shop_delete:Prayer mat"]);
 });

@@ -98,7 +98,7 @@ jobs:
           mkdir -p supabase/functions
           printf 'project_id = "salaamstreet"\n\n[functions.ai-lab]\nverify_jwt = false\n' > supabase/config.toml
           cp -r backend/functions/ai-lab supabase/functions/ai-lab
-          supabase functions deploy ai-lab --project-ref "$PROJECT_REF" --no-verify-jwt
+          supabase functions deploy ai-lab --project-ref "$PROJECT_REF" --no-verify-jwt --yes
           echo "ai-lab is deployed. Open https://salaamstreet.com/#/lab"
 
       - name: Deploy the admin Edge Function
@@ -109,5 +109,5 @@ jobs:
           printf '\n[functions.admin]\nverify_jwt = false\n' >> supabase/config.toml
           rm -rf supabase/functions/admin
           cp -r backend/functions/admin supabase/functions/admin
-          supabase functions deploy admin --project-ref "$PROJECT_REF" --no-verify-jwt
+          supabase functions deploy admin --project-ref "$PROJECT_REF" --no-verify-jwt --yes
           echo "admin is deployed. Open https://salaamstreet.com/#/admin (or Settings → Admin Panel)"

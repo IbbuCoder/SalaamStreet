@@ -115,7 +115,7 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    /// The main journey by touch: the bottom bar's Qur'an, Qibla and Home tabs.
+    /// The main journey by touch (3.1.0 bar: Home · Qur'an · centre dome button · Prayer · Settings).
     func testMainJourney() {
         let app = launch([])
         settle(app, seconds: 6)
@@ -123,11 +123,18 @@ final class ScreenshotTests: XCTestCase {
         func shows(_ text: String) -> Bool {
             app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.waitForExistence(timeout: 10)
         }
-        tapTab(0.5)
+        tapTab(0.3)
         XCTAssertTrue(shows("The Noble Qur"), "Qur'an tab")
         shot(app, "journey_quran")
+        tapTab(0.5)
+        XCTAssertTrue(shows("Mosques"), "the half-dome of shortcuts")
+        shot(app, "journey_dome")
+        tapTab(0.5) // the X sits where the round button was
         tapTab(0.7)
-        XCTAssertTrue(shows("Qibla Finder"), "Qibla tab")
+        XCTAssertTrue(shows("Prayer Times"), "Prayer tab")
+        let qibla = app.webViews.firstMatch.links.matching(NSPredicate(format: "label CONTAINS %@", "Qibla")).firstMatch
+        if qibla.waitForExistence(timeout: 10) { qibla.tap() }
+        XCTAssertTrue(shows("Qibla Finder"), "Qibla, from next to the next prayer")
         shot(app, "journey_qibla")
         tapTab(0.1)
         XCTAssertTrue(shows("Next prayer"), "Home tab")

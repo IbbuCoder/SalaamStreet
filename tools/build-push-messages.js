@@ -26,7 +26,7 @@ out.en = pick((k) => box.SS.i18n.t(k));
 const src = fs.readFileSync(path.join(ROOT, "js/i18n.js"), "utf8");
 const arBlock = src.slice(src.indexOf("\n    ar: {"));
 out.ar = pick((k) => { const m = arBlock.match(new RegExp('"' + k.replace(/\./g, "\\.") + '": ("(?:[^"\\\\]|\\\\.)*")')); return m ? JSON.parse(m[1]) : null; });
-for (const code of ["ur", "bn", "id", "tr", "fr"]) {
+for (const code of ["ur", "bn", "id", "tr", "fr", "ru"]) {
   let dict = {};
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "js/lang", code + ".js"), "utf8"), { SS: { i18n: { register: (c, d) => { dict = d; } } } });
   out[code] = pick((k) => dict[k]);

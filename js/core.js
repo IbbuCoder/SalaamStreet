@@ -14,6 +14,20 @@
      from this list and remember what works per reciter. */
   SS.AUDIO_URL = "https://cdn.islamic.network/quran/audio/{bitrate}/{edition}/{ayah}.mp3";
   SS.AUDIO_BITRATES = [128, 64, 192, 48, 40, 32];
+  /* Offline recitation downloads (js/offline.js). cdn.islamic.network sends no
+     CORS header, so an <audio> element can stream it but fetch() can't save it
+     (the browser blocks the response). EveryAyah and its quranicaudio mirror
+     serve the same recordings (identical audio; only the ID3 tag differs) with
+     "Access-Control-Allow-Origin: *". Files are named SSSAAA.mp3, e.g. 002255.
+     [folder, bitrate] per reciter; downloads try each mirror in turn, then the
+     CDN above as a last resort (which works in the iOS app's native proxy). */
+  SS.AUDIO_DL_MIRRORS = ["https://everyayah.com/data", "https://mirrors.quranicaudio.com/everyayah"];
+  SS.AUDIO_DL_FOLDERS = {
+    "ar.alafasy": ["Alafasy_128kbps", 128],
+    "ar.husary": ["Husary_128kbps", 128],
+    "ar.abdulbasitmurattal": ["Abdul_Basit_Murattal_192kbps", 192],
+    "ar.minshawi": ["Minshawy_Murattal_128kbps", 128],
+  };
 
   /* Tafsir — spa5k tafsir_api. Ibn Kathir (en). Files live at
      {base}/{edition}/{surah}/{ayah}.json (one file per ayah). jsDelivr first,

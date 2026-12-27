@@ -124,5 +124,23 @@
   "nav.qibla": "Qibla",
   "daily.goalRemTitle": "Votre objectif de Coran du jour",
   "push.quranBody": "Reprenez là où vous vous étiez arrêté — quelques minutes suffisent."
+ },
+ "ru": {
+  "prayer.Fajr": "Фаджр",
+  "prayer.Dhuhr": "Зухр",
+  "prayer.Asr": "Аср",
+  "prayer.Maghrib": "Магриб",
+  "prayer.Isha": "Иша",
+  "rem.now": "Время намаза {p}",
+  "rem.soon": "{p} через {n} мин",
+  "friday.title": "Джума мубарак",
+  "friday.notify": "Сегодня пятница — хороший день, чтобы прочитать суру «Аль-Кахф».",
+  "daily.adhkarRem_morning": "Время утренних азкаров",
+  "daily.adhkarRem_evening": "Время вечерних азкаров",
+  "daily.adhkarRemBody": "Несколько минут поминания — нажмите, чтобы начать.",
+  "daily.iPrayed": "Я совершил(а)",
+  "nav.qibla": "Кибла",
+  "daily.goalRemTitle": "Ваша цель по Корану на сегодня",
+  "push.quranBody": "Продолжите с того места, где остановились, — достаточно нескольких минут."
  }
 }

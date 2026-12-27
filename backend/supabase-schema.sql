@@ -236,6 +236,15 @@ alter table public.push_subscriptions enable row level security;
 alter table public.push_subscriptions add column if not exists quran_time text check (quran_time ~ '^[0-2][0-9]:[0-5][0-9]$');
 alter table public.push_subscriptions add column if not exists quran_done date;
 
+-- Push addresses must belong to a real browser push service (Chrome/Edge/
+-- Opera/Samsung via FCM, Firefox, Safari, Windows). Without this, anyone could
+-- register any https URL and the reminder server would POST to it every few
+-- minutes (a free way to flood someone else's site).
+create or replace function public.push_endpoint_ok(p_endpoint text)
+returns boolean language sql immutable set search_path = public as $$
+    select coalesce(p_endpoint ~ '^https://(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)/', false);
+$$;
+
 create or replace function public.push_register(sub jsonb, prefs jsonb)
 returns void
 language plpgsql
@@ -243,6 +252,14 @@ security definer
 set search_path = public
 as $$
 begin
+    if not public.push_endpoint_ok(sub->>'endpoint') then
+        raise exception 'unsupported push service' using errcode = '22023';
+    end if;
+    -- A ceiling on devices, so the table (and every 5-minute run) can't be flooded.
+    if not exists (select 1 from public.push_subscriptions where endpoint = sub->>'endpoint')
+       and (select count(*) from public.push_subscriptions) >= 50000 then
+        raise exception 'too many devices' using errcode = '54000';
+    end if;
     insert into public.push_subscriptions as p
         (endpoint, p256dh, auth, lat, lng, tz, method, school, offset_min, prayers, kahf, adhkar, lang, quran_time, quran_done, updated_at)
     values (
@@ -3220,27 +3237,358 @@ begin
 end;
 $$;
 
+-- The temporary admin access code (November 2026) is gone: the Admin Panel
+-- only opens with the admin's Google account. Its helper goes too.
+drop function if exists public.admin_code_user();
+
 -- ════════════════════════════════════════════════════════════════════════
---  TEMPORARY (November 2026) — the admin access code
---  While sign-in isn't working, the Admin Panel also opens with an access
---  code (CODE_ACCESS in backend/functions/admin/core.js, off after Nov 6).
---  The function then acts as the owner's admin account: the earliest-added
---  admin who has an account. Only the service role can call this. Safe to
---  leave in place after the code is switched off; drop it with
---  "drop function if exists public.admin_code_user();" when tidying up.
+--  Finals analytics — the PE / Health final study site at /finals
+--  /finals (finals/js/stats.js) sends what happens on it in small batches:
+--  visits, pages, lessons, flashcards, quiz answers and scores, games and
+--  time on screen. Each device has a random id made on that device (no name,
+--  no account, no IP address is stored). Devices that send Do Not Track or
+--  Global Privacy Control, and devices an admin marked "don't count" (on the
+--  Admin Panel's Finals tab), send nothing. Only finals_log() writes, only
+--  admins read (admin_finals, through the Admin Panel's server). Events older
+--  than 90 days are deleted. Days and hours are in school time (Chicago).
 -- ════════════════════════════════════════════════════════════════════════
-create or replace function public.admin_code_user()
-returns uuid language sql stable security definer set search_path = public as $$
-    select u.id from public.app_admins a
-    join auth.users u on coalesce(u.email, '') <> '' and a.email_hash = sha256(convert_to(lower(btrim(u.email)), 'UTF8'))
-    order by a.added_at, u.id
-    limit 1;
+create table if not exists public.finals_events (
+    id       bigint generated always as identity primary key,
+    at       timestamptz not null default now(),
+    day      date not null default (now() at time zone 'America/Chicago')::date,
+    device   text not null check (device ~ '^[a-z0-9]{8,40}$'),
+    session  text not null check (session ~ '^[a-z0-9]{8,40}$'),
+    kind     text not null check (kind in ('visit', 'page', 'answer', 'card', 'quiz_start', 'quiz_done', 'game_start', 'game_done', 'time')),
+    page     text check (page ~ '^[a-z0-9_-]{1,40}$'),
+    unit     smallint check (unit between 0 and 99),
+    ref      text check (char_length(ref) <= 300),
+    ok       boolean,
+    num      integer check (num between 0 and 100000),
+    total    integer check (total between 0 and 1000),
+    info     jsonb
+);
+create index if not exists finals_events_at on public.finals_events (at);
+create index if not exists finals_events_device_day on public.finals_events (device, day);
+alter table public.finals_events enable row level security;
+-- No policies on purpose: only finals_log() writes, only admins read (through admin_finals).
+
+/** /finals sends up to 60 events at a time. Anything that doesn't fit is dropped, never an error. */
+create or replace function public.finals_log(p_device text, p_session text, p_events jsonb)
+returns void language plpgsql volatile security definer set search_path = public as $$
+declare today date := (now() at time zone 'America/Chicago')::date; e jsonb; k text; pg text; info jsonb;
+begin
+    if p_device is null or p_device !~ '^[a-z0-9]{8,40}$' or p_session is null or p_session !~ '^[a-z0-9]{8,40}$' then
+        raise exception 'bad device' using errcode = '22023';
+    end if;
+    if p_events is null or jsonb_typeof(p_events) <> 'array' or jsonb_array_length(p_events) = 0 then return; end if;
+    if jsonb_array_length(p_events) > 60 then raise exception 'too many events' using errcode = '22023'; end if;
+    -- One device can't flood the table: at most 5000 events a day.
+    if (select count(*) from public.finals_events where device = p_device and day = today) >= 5000 then return; end if;
+    -- The first event of a day clears out events older than 90 days.
+    if not exists (select 1 from public.finals_events where day = today) then
+        delete from public.finals_events where at < now() - interval '90 days';
+    end if;
+    for e in select * from jsonb_array_elements(p_events) loop
+        if jsonb_typeof(e) <> 'object' then continue; end if;
+        k := e->>'k';
+        if k is null or k not in ('visit', 'page', 'answer', 'card', 'quiz_start', 'quiz_done', 'game_start', 'game_done', 'time') then continue; end if;
+        pg := lower(left(e->>'p', 40));
+        if pg !~ '^[a-z0-9_-]{1,40}$' then pg := null; end if;
+        info := null;
+        if k = 'visit' and jsonb_typeof(e->'i') = 'object' then
+            -- Only these, each a short word: where they came from and what they're on.
+            select jsonb_object_agg(key, left(value #>> '{}', 60)) into info
+            from jsonb_each(e->'i') where key in ('ref', 'device', 'os', 'browser', 'app', 'lang') and jsonb_typeof(value) = 'string';
+        end if;
+        insert into public.finals_events (device, session, kind, page, unit, ref, ok, num, total, info)
+        values (p_device, p_session, k, pg,
+            case when jsonb_typeof(e->'u') = 'number' and (e->>'u')::numeric between 0 and 99 then (e->>'u')::numeric::smallint end,
+            case when k = 'answer' then nullif(left(e->>'r', 300), '') end,
+            case when jsonb_typeof(e->'ok') = 'boolean' then (e->>'ok')::boolean end,
+            case when jsonb_typeof(e->'n') = 'number' then least(greatest((e->>'n')::numeric, 0), case when k = 'time' then 600 else 100000 end)::integer end,
+            case when jsonb_typeof(e->'t') = 'number' then least(greatest((e->>'t')::numeric, 0), 1000)::integer end,
+            info);
+    end loop;
+end;
 $$;
-revoke all on function public.admin_code_user() from public, anon, authenticated;
+revoke all on function public.finals_log(text, text, jsonb) from public;
+grant execute on function public.finals_log(text, text, jsonb) to anon, authenticated;
+
+/** Everything on the Admin Panel's Finals tab, for the last p_days days (1, 7, 30 or 90). */
+create or replace function public.admin_finals(p_admin uuid, p_days integer default 7)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare tz text := 'America/Chicago'; today date := (now() at time zone 'America/Chicago')::date; since timestamptz; r jsonb;
+begin
+    perform public.admin_require(p_admin);
+    if p_days is null or p_days not in (1, 7, 30, 90) then raise exception 'bad days' using errcode = '22023'; end if;
+    -- 1 = today (school time), otherwise the last p_days days including today.
+    since := ((today - (p_days - 1))::timestamp at time zone tz);
+    with ev as (select * from public.finals_events where at >= since),
+    firsts as (select device, min(at) as first_at from public.finals_events group by device),
+    sess as (
+        select session, min(device) as device, min(at) as started,
+            count(*) filter (where kind = 'page') as pages,
+            coalesce(sum(num) filter (where kind = 'time'), 0) as secs,
+            count(*) filter (where kind = 'answer') as answers,
+            count(*) filter (where kind = 'answer' and ok) as right_n,
+            count(*) filter (where kind = 'quiz_done') as quizzes,
+            max(case when kind = 'quiz_done' and total > 0 then round(num * 100.0 / total) end) as best,
+            (array_agg(info) filter (where kind = 'visit'))[1] as info
+        from ev group by session),
+    quiz as (select page as mode, num, total, (num * 100.0 / nullif(total, 0)) as pct from ev where kind = 'quiz_done' and total > 0)
+    select jsonb_build_object(
+        'at', now(), 'days', p_days, 'since', (select min(at) from public.finals_events),
+        'live', (select count(distinct device) from public.finals_events where at > now() - interval '2 minutes'),
+        'totals', jsonb_build_object(
+            'devices_today', (select count(distinct device) from public.finals_events where day = today),
+            'devices_7d', (select count(distinct device) from public.finals_events where day > today - 7),
+            'devices_30d', (select count(distinct device) from public.finals_events where day > today - 30),
+            'devices_all', (select count(distinct device) from public.finals_events),
+            'sessions_today', (select count(distinct session) from public.finals_events where day = today),
+            'sessions_7d', (select count(distinct session) from public.finals_events where day > today - 7),
+            'new_today', (select count(*) from firsts where (first_at at time zone tz)::date = today),
+            'new_7d', (select count(*) from firsts where (first_at at time zone tz)::date > today - 7)),
+        'range', jsonb_build_object(
+            'devices', (select count(distinct device) from ev),
+            'sessions', (select count(*) from sess),
+            'new_devices', (select count(*) from firsts where first_at >= since),
+            'returning', (select count(*) from (select device from ev group by device having count(distinct day) > 1) x),
+            'page_views', (select count(*) from ev where kind = 'page'),
+            'minutes', (select round(coalesce(sum(secs), 0) / 60.0) from sess),
+            'avg_minutes', (select round(avg(secs) / 60.0, 1) from sess where secs > 0),
+            'avg_pages', (select round(avg(pages), 1) from sess),
+            'one_page', (select count(*) from sess where pages <= 1),
+            'answers', (select count(*) from ev where kind = 'answer'),
+            'right', (select count(*) from ev where kind = 'answer' and ok),
+            'cards', (select count(*) from ev where kind = 'card'),
+            'cards_known', (select count(*) from ev where kind = 'card' and ok),
+            'quizzes_started', (select count(*) from ev where kind = 'quiz_start'),
+            'quizzes_done', (select count(*) from quiz),
+            'avg_score', (select round(avg(pct)) from quiz)),
+        'per_day', (select coalesce(jsonb_agg(jsonb_build_object('day', d::date,
+                'devices', (select count(distinct device) from public.finals_events e where e.day = d::date),
+                'sessions', (select count(distinct session) from public.finals_events e where e.day = d::date),
+                'new', (select count(*) from firsts where (first_at at time zone tz)::date = d::date),
+                'minutes', (select round(coalesce(sum(num), 0) / 60.0) from public.finals_events e where e.day = d::date and e.kind = 'time'),
+                'answers', (select count(*) from public.finals_events e where e.day = d::date and e.kind = 'answer')) order by d), '[]'::jsonb)
+            from generate_series(today - 29, today, interval '1 day') d),
+        'hours', (select coalesce(jsonb_agg(jsonb_build_object('h', h, 'n', (select count(*) from sess where extract(hour from started at time zone tz) = h)) order by h), '[]'::jsonb)
+            from generate_series(0, 23) h),
+        'weekdays', (select coalesce(jsonb_agg(jsonb_build_object('d', d, 'n', (select count(*) from sess where extract(dow from started at time zone tz) = d)) order by d), '[]'::jsonb)
+            from generate_series(0, 6) d),
+        'sources', jsonb_build_object(
+            'ref', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'ref', 'unknown') as k, count(*) as n from sess group by 1 order by 2 desc limit 12) x),
+            'device', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'device', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'os', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'os', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'browser', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'browser', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'app', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'app', 'unknown') as k, count(*) as n from sess group by 1) x),
+            'lang', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(info->>'lang', 'unknown') as k, count(*) as n from sess group by 1 order by 2 desc limit 8) x)),
+        'pages', (select coalesce(jsonb_object_agg(page, n), '{}'::jsonb) from (select page, count(*) as n from ev where kind = 'page' and page is not null group by page) x),
+        'units', (select coalesce(jsonb_agg(jsonb_build_object('unit', u, 'opens', opens, 'answers', answers, 'right', right_n,
+                'cards_known', known, 'cards_learning', learning) order by u), '[]'::jsonb)
+            from (select unit as u,
+                    count(*) filter (where kind = 'page' and page = 'unit') as opens,
+                    count(*) filter (where kind = 'answer') as answers,
+                    count(*) filter (where kind = 'answer' and ok) as right_n,
+                    count(*) filter (where kind = 'card' and ok) as known,
+                    count(*) filter (where kind = 'card' and not ok) as learning
+                from ev where unit is not null group by unit) x),
+        'quizzes', jsonb_build_object(
+            'started', (select coalesce(jsonb_object_agg(page, n), '{}'::jsonb) from (select coalesce(page, 'other') as page, count(*) as n from ev where kind = 'quiz_start' group by 1) x),
+            'by_mode', (select coalesce(jsonb_agg(jsonb_build_object('mode', mode, 'done', n, 'avg', a, 'best', b) order by n desc), '[]'::jsonb)
+                from (select coalesce(mode, 'other') as mode, count(*) as n, round(avg(pct)) as a, round(max(pct)) as b from quiz group by 1) x),
+            'buckets', jsonb_build_object(
+                'under_60', (select count(*) from quiz where pct < 60), '60s', (select count(*) from quiz where pct >= 60 and pct < 70),
+                '70s', (select count(*) from quiz where pct >= 70 and pct < 80), '80s', (select count(*) from quiz where pct >= 80 and pct < 90),
+                '90_up', (select count(*) from quiz where pct >= 90))),
+        'questions', (select coalesce(jsonb_agg(jsonb_build_object('q', ref, 'unit', u, 'answers', n, 'misses', m) order by m desc, n desc), '[]'::jsonb)
+            from (select ref, min(unit) as u, count(*) as n, count(*) filter (where not ok) as m
+                from ev where kind = 'answer' and ref is not null group by ref
+                having count(*) filter (where not ok) > 0 order by 4 desc, 3 desc limit 25) x),
+        'games', (select coalesce(jsonb_agg(jsonb_build_object('game', page, 'started', s, 'done', d, 'best_secs', b) order by s desc), '[]'::jsonb)
+            from (select coalesce(page, 'other') as page,
+                    count(*) filter (where kind = 'game_start') as s,
+                    count(*) filter (where kind = 'game_done') as d,
+                    min(num) filter (where kind = 'game_done' and num > 0) as b
+                from ev where kind in ('game_start', 'game_done') group by 1) x),
+        'recent', (select coalesce(jsonb_agg(jsonb_build_object('at', started, 'device', left(device, 6), 'pages', pages, 'minutes', round(secs / 60.0, 1),
+                'answers', answers, 'right', right_n, 'quizzes', quizzes, 'best', best,
+                'kind', info->>'device', 'os', info->>'os', 'ref', info->>'ref', 'app', info->>'app') order by started desc), '[]'::jsonb)
+            from (select * from sess order by started desc limit 40) x)
+    ) into r;
+    return r;
+end;
+$$;
+revoke all on function public.admin_finals(uuid, integer) from public, anon, authenticated;
 do $$
 begin
     if exists (select 1 from pg_roles where rolname = 'service_role') then
-        grant execute on function public.admin_code_user() to service_role;
+        grant execute on function public.admin_finals(uuid, integer) to service_role;
     end if;
+end;
+$$;
+
+-- ════════════════════════════════════════════════════════════════════════
+--  3.1.3 — The SalaamStreet Shop (shop.salaamstreet.com)
+--  The same accounts as the app. The shop reads only what's below, plus the
+--  person's own name and theme; never prayers, Qur'an progress, children,
+--  the MSA or anything else.
+--  • shop_products: everyone reads the visible ones; admins (the Admin
+--    Panel's own list, signed in with Google) add, edit and delete them in
+--    #/admin/shop. Every change is written to the activity log.
+--  • shop_settings: the beta note at the top of the shop.
+--  • shop_saved: the products someone saved; only they can see their own.
+--  • shop-images: product photos (public to view, admins only to change).
+--  There are no orders or payments here.
+-- ════════════════════════════════════════════════════════════════════════
+create table if not exists public.shop_products (
+    id          text primary key check (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(id) <= 60),
+    kind        text not null default 'product' check (kind in ('product', 'idea')),
+    name        text not null check (char_length(btrim(name)) between 1 and 80),
+    price_cents integer check (price_cents between 0 and 1000000), -- null = not decided yet
+    status      text not null default 'soon' check (status in ('soon', 'sale', 'sold_out')),
+    visible     boolean not null default false,
+    summary     text not null default '' check (char_length(summary) <= 160),
+    about       text not null default '' check (char_length(about) <= 2000),
+    includes    text[] not null default '{}' check (cardinality(includes) <= 12 and char_length(array_to_string(includes, '')) <= 1500),
+    sizes       text[] not null default '{}' check (cardinality(sizes) <= 12 and char_length(array_to_string(sizes, '')) <= 200),
+    images      text[] not null default '{}' check (cardinality(images) <= 6
+                    and array_to_string(images, ' ') ~ '^((/img/|[a-z0-9-]+/)[A-Za-z0-9_-]+\.(webp|jpg|png)( |$))*$'),
+    alt         text not null default '' check (char_length(alt) <= 200),
+    sketch      boolean not null default false,
+    buy_url     text check (buy_url ~ '^https://[^[:space:]"<>]+$' and char_length(buy_url) <= 500),
+    sort        integer not null default 0,
+    created_at  timestamptz not null default now(),
+    updated_at  timestamptz not null default now(),
+    constraint shop_sale_needs_link check (status <> 'sale' or buy_url is not null)
+);
+create table if not exists public.shop_settings (
+    id         boolean primary key default true check (id),
+    beta_on    boolean not null default true,
+    beta_text  text not null default 'The shop is in beta. Nothing is on sale yet.' check (char_length(beta_text) <= 200),
+    updated_at timestamptz not null default now()
+);
+-- The shop's first products, added once: the settings row below marks it as
+-- done, so running this file again never brings back one an admin deleted.
+insert into public.shop_products (id, kind, name, price_cents, visible, sketch, sort, summary, about, includes, sizes, images, alt)
+select v.* from (values
+    ('ramadan-planner', 'product', 'Ramadan planner', 2000, true, true, 10, 'One page a day for your prayers, Qur''an, fast and dua.',
+        'A printed book that keeps your Ramadan in one place. Tick off each prayer, note what you read, and write down the dua you want to make that day.',
+        array['30 daily pages', 'Checklist for the five prayers and Taraweeh', 'Space for Qur''an notes and your fast', 'Room to write a dua every day'], '{}'::text[],
+        array['/img/ramadan-planner.webp'], 'Sketch of a dark green planner with the SalaamStreet star, next to a daily page with a prayer checklist'),
+    ('tote-bag', 'product', 'Tote bag', 2200, true, true, 20, 'A canvas bag for the masjid, school or groceries.',
+        'An everyday canvas bag. One design has the big SalaamStreet star, and the other says what salaam means.',
+        array['One canvas tote bag', 'Two designs to choose from'], '{}'::text[], array['/img/tote-bag.webp'], 'Sketch of a natural canvas tote with a large star logo and a dark green tote that says Peace be upon you'),
+    ('sticker-sheet', 'product', 'Sticker sheet', 600, true, true, 30, 'Eight stickers for planners, laptops and gifts.',
+        'A sheet of Ramadan and Eid stickers to brighten up your planner, laptop or Eid envelopes.',
+        array['One sheet with eight stickers'], '{}'::text[], array['/img/sticker-sheet.webp'], 'Sketch of a sticker sheet with a star, a moon, a lantern, dates and Ramadan phrases'),
+    ('hoodie', 'product', 'Hoodie', 4800, true, true, 40, 'Dark green, with a small star on the chest.',
+        'A warm dark green hoodie with a small star on the chest and mint cords.', array['One hoodie'], array['S', 'M', 'L', 'XL'], array['/img/hoodie.webp'], 'Sketch of a dark green hoodie with a small mint star on the chest'),
+    ('tee', 'product', 'Salah first tee', 2600, true, true, 50, 'A white tee with a simple reminder.',
+        'A white T-shirt with the star and two words: Salah first.', array['One T-shirt'], array['S', 'M', 'L', 'XL'], array['/img/tee.webp'], 'Sketch of a white T-shirt with a star and the words Salah first'),
+    ('kids-ramadan-pack', 'idea', 'Kids'' Ramadan pack', null, true, true, 10, '', '', '{}', '{}', array['/img/kids-ramadan-pack.webp'], 'Sketch of a good deed chart, a masjid coloring page and a countdown strip'),
+    ('paper-lantern-kit', 'idea', 'Paper lantern kit', null, true, true, 20, '', '', '{}', '{}', array['/img/paper-lantern-kit.webp'], 'Sketch of a green and gold paper lantern next to its cut-out sheet'),
+    ('prayer-mat', 'idea', 'Prayer mat', null, true, true, 30, '', '', '{}', '{}', array['/img/idea-prayer-mat.webp'], 'Sketch of a dark green prayer mat with a gold arch'),
+    ('eid-money-envelopes', 'idea', 'Eid money envelopes', null, true, true, 40, '', '', '{}', '{}', array['/img/idea-eid-envelopes.webp'], 'Sketch of three Eid money envelopes'),
+    ('arabic-flash-cards', 'idea', 'Arabic flash cards', null, true, true, 50, '', '', '{}', '{}', array['/img/idea-flash-cards.webp'], 'Sketch of three Arabic letter cards'),
+    ('eid-gift-box', 'idea', 'Eid gift box', null, true, true, 60, '', '', '{}', '{}', array['/img/idea-gift-box.webp'], 'Sketch of an open gift box with dates, a tasbih and a prayer mat')
+) as v(id, kind, name, price_cents, visible, sketch, sort, summary, about, includes, sizes, images, alt)
+where not exists (select 1 from public.shop_settings)
+on conflict (id) do nothing;
+insert into public.shop_settings (id) values (true) on conflict (id) do nothing;
+create table if not exists public.shop_saved (
+    user_id    uuid not null references auth.users(id) on delete cascade,
+    product_id text not null references public.shop_products(id) on delete cascade on update cascade,
+    created_at timestamptz not null default now(),
+    primary key (user_id, product_id)
+);
+create index if not exists shop_saved_product on public.shop_saved (product_id);
+
+alter table public.shop_products enable row level security;
+alter table public.shop_settings enable row level security;
+alter table public.shop_saved    enable row level security;
+
+/** May the signed-in person manage the shop? The same rule as the Admin
+    Panel: on the admin list, confirmed email, signed in with Google. */
+create or replace function public.shop_is_admin()
+returns boolean language plpgsql stable security definer set search_path = public as $$
+declare uid uuid := auth.uid();
+begin
+    if uid is null or not public.admin_check(uid) or public.am_blocked() then return false; end if;
+    return exists (select 1 from auth.users u where u.id = uid and u.email_confirmed_at is not null)
+       and exists (select 1 from auth.identities i where i.user_id = uid and i.provider = 'google');
+end;
+$$;
+
+create or replace function public.shop_touch()
+returns trigger language plpgsql set search_path = public as $$
+begin new.updated_at := now(); return new; end;
+$$;
+
+/** Every shop change goes in the activity log (moving a product doesn't). */
+create or replace function public.shop_audit()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+    if auth.uid() is null then return null; end if; -- the SQL editor
+    if tg_table_name = 'shop_settings' then
+        perform public.admin_log(auth.uid(), 'shop_beta', null, null);
+    elsif tg_op = 'INSERT' then
+        perform public.admin_log(auth.uid(), 'shop_add', null, new.name);
+    elsif tg_op = 'DELETE' then
+        perform public.admin_log(auth.uid(), 'shop_delete', null, old.name);
+    elsif (to_jsonb(new) - 'sort' - 'updated_at') is distinct from (to_jsonb(old) - 'sort' - 'updated_at') then
+        perform public.admin_log(auth.uid(), 'shop_edit', null, new.name);
+    end if;
+    return null;
+end;
+$$;
+drop trigger if exists shop_products_touch on public.shop_products;
+create trigger shop_products_touch before update on public.shop_products for each row execute function public.shop_touch();
+drop trigger if exists shop_products_audit on public.shop_products;
+create trigger shop_products_audit after insert or update or delete on public.shop_products for each row execute function public.shop_audit();
+drop trigger if exists shop_settings_touch on public.shop_settings;
+create trigger shop_settings_touch before update on public.shop_settings for each row execute function public.shop_touch();
+drop trigger if exists shop_settings_audit on public.shop_settings;
+create trigger shop_settings_audit after update on public.shop_settings for each row execute function public.shop_audit();
+
+revoke all on public.shop_products, public.shop_settings, public.shop_saved from anon, authenticated;
+grant select on public.shop_products, public.shop_settings to anon, authenticated;
+grant insert, update, delete on public.shop_products to authenticated;
+grant update on public.shop_settings to authenticated;
+grant select, insert, delete on public.shop_saved to authenticated;
+revoke all on function public.shop_is_admin(), public.shop_touch(), public.shop_audit() from public, anon, authenticated;
+grant execute on function public.shop_is_admin() to authenticated;
+
+drop policy if exists "shop: visible products" on public.shop_products;
+create policy "shop: visible products" on public.shop_products for select to anon using (visible);
+drop policy if exists "shop: visible products or admin" on public.shop_products;
+create policy "shop: visible products or admin" on public.shop_products for select to authenticated using (visible or (select public.shop_is_admin()));
+drop policy if exists "shop: admin adds" on public.shop_products;
+create policy "shop: admin adds" on public.shop_products for insert to authenticated with check ((select public.shop_is_admin()));
+drop policy if exists "shop: admin edits" on public.shop_products;
+create policy "shop: admin edits" on public.shop_products for update to authenticated using ((select public.shop_is_admin())) with check ((select public.shop_is_admin()));
+drop policy if exists "shop: admin deletes" on public.shop_products;
+create policy "shop: admin deletes" on public.shop_products for delete to authenticated using ((select public.shop_is_admin()));
+drop policy if exists "shop: settings" on public.shop_settings;
+create policy "shop: settings" on public.shop_settings for select to anon, authenticated using (true);
+drop policy if exists "shop: admin settings" on public.shop_settings;
+create policy "shop: admin settings" on public.shop_settings for update to authenticated using ((select public.shop_is_admin())) with check ((select public.shop_is_admin()));
+drop policy if exists "shop: own saved" on public.shop_saved;
+create policy "shop: own saved" on public.shop_saved for all to authenticated
+    using (auth.uid() = user_id and not (select public.am_blocked())) with check (auth.uid() = user_id and not (select public.am_blocked()));
+
+-- Product photos. (Skipped where Supabase Storage doesn't exist, like the tests.)
+do $$
+begin
+    if to_regclass('storage.buckets') is null or to_regclass('storage.objects') is null then return; end if;
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+        values ('shop-images', 'shop-images', true, 3145728, array['image/webp', 'image/jpeg', 'image/png'])
+        on conflict (id) do update set public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+    execute 'drop policy if exists "shop images: admin reads" on storage.objects';
+    execute 'drop policy if exists "shop images: admin adds" on storage.objects';
+    execute 'drop policy if exists "shop images: admin deletes" on storage.objects';
+    execute $p$create policy "shop images: admin reads" on storage.objects for select to authenticated using (bucket_id = 'shop-images' and (select public.shop_is_admin()))$p$;
+    execute $p$create policy "shop images: admin adds" on storage.objects for insert to authenticated with check (bucket_id = 'shop-images' and (select public.shop_is_admin()))$p$;
+    execute $p$create policy "shop images: admin deletes" on storage.objects for delete to authenticated using (bucket_id = 'shop-images' and (select public.shop_is_admin()))$p$;
 end;
 $$;
