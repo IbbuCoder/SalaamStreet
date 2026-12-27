@@ -117,7 +117,7 @@ async function asAnon(pg, sql, params) {
   await pg.exec(`set role anon; select set_config('request.jwt.claim.sub', '', false);`);
   try { return await pg.query(sql, params); } finally { await pg.exec("reset role;"); }
 }
-const SUB = { endpoint: "https://push.example.com/abc", keys: { p256dh: "BPk", auth: "au" } };
+const SUB = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "BPk", auth: "au" } };
 
 test("push reminders: guests register and remove their own device; nobody can read the table", async () => {
   const pg = await db();
@@ -140,7 +140,12 @@ test("push reminders: guests register and remove their own device; nobody can re
   await assert.rejects(asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`,
     [JSON.stringify({ ...SUB, endpoint: "http://insecure" }), JSON.stringify(prefs)]));
   await assert.rejects(asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`,
-    [JSON.stringify({ ...SUB, endpoint: "https://x/2" }), JSON.stringify({ ...prefs, lat: 123 })]));
+    [JSON.stringify({ ...SUB, endpoint: "https://fcm.googleapis.com/fcm/send/2" }), JSON.stringify({ ...prefs, lat: 123 })]));
+  // Only real push services: any other https address is refused.
+  for (const bad of ["https://victim.example.com/", "https://fcm.googleapis.com.evil.com/x", "https://evil.com/?https://fcm.googleapis.com/"]) {
+    await assert.rejects(asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`,
+      [JSON.stringify({ ...SUB, endpoint: bad }), JSON.stringify(prefs)]), /unsupported push service/, bad);
+  }
   // 3.1: the daily Qur'an reminder's time and the day the goal was met.
   await asAnon(pg, `select public.push_register($1::jsonb, $2::jsonb)`, [JSON.stringify(SUB), JSON.stringify({ ...prefs, quranTime: "20:30", quranDone: "2026-10-07" })]);
   rows = (await pg.query(`select quran_time, quran_done::text from public.push_subscriptions`)).rows;

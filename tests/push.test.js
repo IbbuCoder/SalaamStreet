@@ -116,3 +116,11 @@ test("push_keys: a random schedule secret, and nobody but the server can read it
     try { await assert.rejects(pg.query("select * from public.push_keys"), /permission denied/); } finally { await pg.exec("reset role"); }
   }
 });
+
+test("the reminder server only sends to real browser push services", async () => {
+  const { pushEndpointOk } = await load();
+  for (const ok of ["https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/x",
+    "https://web.push.apple.com/QH", "https://wns2-par02p.notify.windows.com/w/?token=x"]) assert.ok(pushEndpointOk(ok), ok);
+  for (const bad of ["https://victim.example.com/", "http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.com/x", "", null])
+    assert.ok(!pushEndpointOk(bad), String(bad));
+});

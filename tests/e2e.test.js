@@ -3203,6 +3203,21 @@ test("3.0.6: sign-up still asks before the server is updated (answer kept and se
   await A.context.close();
 });
 
+test("admin panel refuses to run inside another site's frame (clickjacking guard)", async () => {
+  const mock = createMock();
+  const { context, page } = await device({ mock });
+  // Another site's page (localhost is a different origin from the site's 127.0.0.1)
+  // with SalaamStreet's Admin Panel in an iframe.
+  await context.route(/^http:\/\/localhost:/, (route) => route.continue()); // past mockApis' catch-all
+  await page.goto(base.replace("127.0.0.1", "localhost") + "not-a-page");
+  await page.setContent(`<iframe id="f" src="${base}index.html#/admin" width="390" height="800"></iframe>`);
+  const frame = await (await page.waitForSelector("#f")).contentFrame();
+  await frame.waitForSelector("#adm-gate .lab-gate", { timeout: 10000 });
+  assert.match(await frame.textContent("#adm-gate"), /only opens in its own tab/);
+  assert.equal(await frame.isHidden("#adm-app"), true, "no admin controls inside the frame");
+  await context.close();
+});
+
 /* ═══════════ Admin Panel → Shop (3.1.3) ═══════════
    Who may change what is tested in schema.test.js; here a small stand-in for
    the shop tables and photo storage checks what the tab sends. */

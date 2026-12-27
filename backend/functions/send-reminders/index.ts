@@ -14,7 +14,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import "./praytimes.js"; // sets globalThis.SS.praytimes
 import messages from "./messages.json" with { type: "json" };
-import { dueReminders } from "./due.js";
+import { dueReminders, pushEndpointOk } from "./due.js";
 import { generateVapidKeys } from "./keys.js";
 
 // deno-lint-ignore no-explicit-any
@@ -57,6 +57,8 @@ Deno.serve(async (req) => {
     if (error) return new Response(error.message, { status: 500 });
     if (!subs || !subs.length) break;
     await Promise.all(subs.map(async (sub) => {
+      // Rows saved before push_endpoint_ok() existed: never POST to anything but a push service.
+      if (!pushEndpointOk(sub.endpoint)) return;
       let due;
       try { due = dueReminders(sub, now, pt, messages); } catch (_) { failed++; return; }
       if (!due.send.length) return;
