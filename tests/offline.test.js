@@ -403,6 +403,7 @@ test("Offline page (3.0): in the menus, grouped by kind, honest about what needs
   await open(page, "#/home");
   assert.equal(await page.locator('#more-sheet a[href="#/offline"]').count(), 1, "in the phone More menu");
   assert.equal(await page.locator('.sidenav a[href="#/offline"]').count(), 1, "in the tablet/desktop sidebar");
+  await page.click("#dome-btn");
   await page.click("#more-btn");
   await page.click('#more-sheet a[href="#/offline"]');
   await page.waitForSelector('#off-root [data-key="status"]');

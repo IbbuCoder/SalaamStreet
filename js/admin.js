@@ -21,6 +21,11 @@
    • Appeals — answer them (lift the ban or deny, with a reply).
    • Blocked emails (in Flags), bulk actions and CSV downloads (Users, Log),
      the Home banner (Banner), and the panel refreshes itself every 30 s.
+   3.1.3:
+   • Shop — the products on shop.salaamstreet.com: add, edit, move, hide and
+     delete them, with photos, and the shop's beta note. This tab talks to
+     the database directly with the admin's own session; Postgres checks the
+     same admin list on every change (public.shop_is_admin()).
 
    • Hiding the page is NOT the protection: every request carries the
      person's own Supabase session token and the server decides
@@ -38,7 +43,7 @@
 
   var TABS = [
     ["overview", "Overview", "grid"], ["analytics", "Analytics", "chart"], ["finals", "Finals", "target"], ["users", "Users", "users"], ["flags", "Flags", "info"], ["appeals", "Appeals", "chat"],
-    ["ai", "AI", "sparkle"], ["msa", "MSA", "mosque"], ["banner", "Banner", "bell"], ["admins", "Admins", "lock"], ["log", "Log", "scroll"],
+    ["ai", "AI", "sparkle"], ["msa", "MSA", "mosque"], ["banner", "Banner", "bell"], ["shop", "Shop", "bag"], ["admins", "Admins", "lock"], ["log", "Log", "scroll"],
   ];
   /** The Community Rules' ban reasons (public.ban_reasons(); the person sees them in their own language). */
   var REASONS = [["offensive_name", "Offensive name or email"], ["ai_abuse", "Hateful, sexual or disrespectful use of SalaamStreet AI"],
@@ -55,7 +60,8 @@
     admin_add: "Added an admin", admin_remove: "Removed an admin", ai_settings: "Changed AI settings",
     msa_post_delete: "Took down an MSA post", denied: "Refused (not an admin)",
     warn: "Warned", appeal: "Appealed a ban", appeal_accept: "Accepted an appeal (ban lifted)", appeal_deny: "Turned down an appeal",
-    email_block: "Blocked an email", email_unblock: "Unblocked an email", banner_on: "Showed the Home banner", banner_off: "Hid the Home banner",
+    email_block: "Blocked an email", email_unblock: "Unblocked an email", shop_add: "Added a shop product", shop_edit: "Edited a shop product", shop_delete: "Deleted a shop product", shop_beta: "Changed the shop's beta note",
+    banner_on: "Showed the Home banner", banner_off: "Hid the Home banner",
   };
 
   var st = { ready: false, me: null, tab: "overview", finDays: 7, fin: null, users: null, q: { search: "", filter: "all" }, log: null, showWords: false, openId: "",
@@ -70,16 +76,11 @@
     return SS.account.client().then(function (c) { return c.auth.getSession(); })
       .then(function (r) { return (r.data && r.data.session && r.data.session.access_token) || ""; }, function () { return ""; });
   }
-  /** TEMPORARY (Nov 2026): the admin access code saved on this device, while codes are on (js/config.js). */
-  function code() { return SS.adminCode ? SS.adminCode.get() : ""; }
   /** POST to the Edge Function. Always resolves to { ok, error?, message?, http }. */
   function api(action, extra) {
-    var c = code();
-    return (c ? Promise.resolve("") : accessToken()).then(function (tok) {
-      if (!tok && !c) return { ok: false, error: "signed_out", http: 401 };
-      var headers = { apikey: CFG.supabaseAnonKey, "content-type": "application/json" };
-      if (c) headers["x-admin-code"] = c; // checked by the server (CODE_ACCESS in backend/functions/admin/core.js)
-      else headers.authorization = "Bearer " + tok;
+    return accessToken().then(function (tok) {
+      if (!tok) return { ok: false, error: "signed_out", http: 401 };
+      var headers = { apikey: CFG.supabaseAnonKey, "content-type": "application/json", authorization: "Bearer " + tok };
       return fetch(fnUrl(), {
         method: "POST",
         headers: headers,
@@ -163,7 +164,7 @@
     root.innerHTML =
       '<header class="page-head lab-head"><span class="lab-logo" aria-hidden="true">' + icon("lock") + "</span>" +
       '<div><h1 id="adm-h" tabindex="-1">Admin Panel</h1><p>Private · admins only. Every change is recorded in the Log.</p></div>' +
-      '<button class="btn btn-outline btn-sm" id="adm-lock" type="button" style="margin-inline-start:auto" hidden>' + icon("lock") + "<span>Lock</span></button></header>" +
+      "</header>" +
       '<div id="adm-gate" aria-live="polite"></div>' +
       '<div id="adm-app" class="stack" hidden>' +
         '<nav class="adm-tabs" aria-label="Admin sections">' + TABS.map(function (t) {
@@ -172,7 +173,6 @@
         '<p class="lab-err" id="adm-err" role="alert" hidden></p>' +
         '<div id="adm-panel" class="stack" aria-live="polite"></div>' +
       "</div>";
-    $("adm-lock").onclick = function () { forgetCode("Locked. Enter the access code to open the Admin Panel again."); };
     $("adm-panel").addEventListener("click", onPanelClick);
     $("adm-panel").addEventListener("submit", onPanelSubmit);
     $("adm-panel").addEventListener("change", onPanelChange);
@@ -185,14 +185,8 @@
   function gate(kind, msg) {
     var g = $("adm-gate");
     $("adm-app").hidden = kind !== "ok";
-    if ($("adm-lock")) $("adm-lock").hidden = kind !== "ok" || !code(); // TEMPORARY: the access code
     if (kind === "ok") { g.innerHTML = ""; return; }
     var html = '<div class="card lab-gate"><p>' + esc(msg) + "</p>";
-    if (kind === "code") {
-      html += '<form id="adm-code-form" class="stack mt-1" novalidate><div class="field"><label for="adm-code">Access code</label>' +
-        '<input class="input" id="adm-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" required /></div>' +
-        '<div><button class="btn" type="submit">' + icon("lock") + "<span>Open the Admin Panel</span></button></div></form>";
-    }
     if (kind === "signin") html += '<button class="btn" id="adm-signin" type="button">' + icon("google") + "<span>Sign in with Google</span></button>";
     if (kind === "denied") html += '<button class="btn btn-outline" id="adm-switch" type="button">' + icon("logout") + "<span>Use another account</span></button>";
     if (kind === "retry") html += '<button class="btn btn-outline" id="adm-retry" type="button">' + icon("refresh") + "<span>Try again</span></button>";
@@ -202,26 +196,6 @@
       Promise.resolve(SS.account.signOut()).then(function () { gate("signin", "Sign in with your admin Google account."); waitForSignIn(); });
     };
     if ($("adm-retry")) $("adm-retry").onclick = start;
-    if ($("adm-code-form")) {
-      $("adm-code-form").onsubmit = function (e) {
-        e.preventDefault();
-        var v = $("adm-code").value.trim();
-        if (!v) { $("adm-code").focus(); return; }
-        SS.adminCode.set(v);
-        start();
-      };
-      try { $("adm-code").focus({ preventScroll: true }); } catch (e) { /* noop */ }
-    }
-  }
-  /** TEMPORARY: forget the access code on this device (the Lock button, or a wrong or expired code). */
-  function forgetCode(msg) {
-    SS.adminCode.set("");
-    st.ready = false;
-    clearInterval(st.timer);
-    remember(false);
-    if (SS.standing && SS.standing.refreshAdminLink) SS.standing.refreshAdminLink();
-    if (SS.adminCode.active()) gate("code", msg || "Enter the access code to open the Admin Panel.");
-    else start();
   }
   var waitTimer = 0;
   function waitForSignIn() {
@@ -234,7 +208,6 @@
   function showErr(msg) { var e = $("adm-err"); if (!e) return; e.textContent = msg || ""; e.hidden = !msg; }
   /** A failed request: sign-in problems go back to the gate; anything else shows above the panel. */
   function failed(r) {
-    if (r.error === "bad_code" || r.error === "code_off") { forgetCode(r.message); return; }
     if (r.error === "signed_out" || r.error === "invalid_session") { st.ready = false; gate("signin", "Your sign-in has ended. Sign in again with your admin Google account."); waitForSignIn(); return; }
     if (r.error === "forbidden") { st.ready = false; gate("denied", r.message || "This account can't use the Admin Panel."); remember(false); return; }
     showErr(r.message || "Something went wrong. Try again.");
@@ -242,22 +215,23 @@
   /** Settings shows the Admin Panel link only to admins (js/app.js reads this). */
   function remember(isAdmin, count) {
     var u = SS.account && SS.account.user();
-    try { localStorage.setItem("ss.adminCheck", JSON.stringify({ uid: code() ? "code" : u ? u.id : "", admin: !!isAdmin, at: Date.now(), count: count || 0 })); } catch (e) { /* private mode */ }
+    try { localStorage.setItem("ss.adminCheck", JSON.stringify({ uid: u ? u.id : "", admin: !!isAdmin, at: Date.now(), count: count || 0 })); } catch (e) { /* private mode */ }
+  }
+  /** True when another page has loaded SalaamStreet inside a frame (or we can't tell). */
+  function framed() {
+    try { return window.top !== window.self; } catch (e) { return true; }
   }
   function start() {
+    // Clickjacking guard: never run the Admin Panel inside someone else's page, where a
+    // hidden frame could trick a signed-in admin into clicking Ban or Delete.
+    if (framed()) { gate("none", "For safety, the Admin Panel only opens in its own tab. Open salaamstreet.com/#/admin directly."); return; }
     if (!CFG.supabaseUrl || !CFG.supabaseAnonKey) { gate("none", "Accounts aren't set up on this copy of SalaamStreet, so the Admin Panel can't be used here."); return; }
-    // TEMPORARY (Nov 2026): while access codes are on, the panel asks for the code instead of a sign-in.
-    if (SS.adminCode && SS.adminCode.active() && !code()) {
-      gate("code", "Sign-in isn't working right now, so the Admin Panel opens with the access code instead.");
-      return;
-    }
-    gate("retry", code() ? "Checking the access code…" : "Checking your account…");
+    gate("retry", "Checking your account…");
     var b = $("adm-gate").querySelector("button");
     if (b) b.hidden = true;
     api("me").then(function (r) {
       if (!r.ok) {
-        if (r.error === "bad_code" || r.error === "code_off") forgetCode(r.message);
-        else if (r.error === "signed_out" || r.error === "invalid_session") { gate("signin", "Sign in with your admin Google account to open the Admin Panel."); waitForSignIn(); }
+        if (r.error === "signed_out" || r.error === "invalid_session") { gate("signin", "Sign in with your admin Google account to open the Admin Panel."); waitForSignIn(); }
         else if (r.error === "forbidden") { gate("denied", r.message || "This account can't use the Admin Panel."); remember(false); }
         else gate("retry", r.message || "Couldn't open the Admin Panel.");
         return;
@@ -690,6 +664,232 @@
     });
   }
 
+  /* ── Shop (3.1.3) ─────────────────────────────────────────────── */
+  var SHOP_URL = "https://shop.salaamstreet.com", BUCKET = "shop-images";
+  var STATUS = [["soon", "Coming soon"], ["sale", "On sale"], ["sold_out", "Sold out"]];
+  var MAX_PHOTOS = 6;
+  /** Run a query with the admin's session. Resolves to its data, or null after showing what went wrong. */
+  function db(run, onFail) {
+    return SS.account.client().then(run).then(function (r) {
+      if (!r.error) return r.data === undefined || r.data === null ? true : r.data;
+      var e = r.error, msg = e.message || "";
+      msg = e.code === "23505" ? "A product already uses that web address. Pick another."
+        : /shop_sale_needs_link/.test(msg) ? "“On sale” needs a checkout link."
+        : e.code === "42501" || /row-level security/.test(msg) ? "Your account can\u2019t change the shop. Sign in with your admin Google account."
+        : e.code === "PGRST205" || e.code === "42P01" ? "The shop isn\u2019t set up in the database yet (backend/supabase-schema.sql, section 3.1.3)."
+        : e.code === "23514" ? "One of the boxes has something the shop can\u2019t use. Check the lengths and links."
+        : msg || "Couldn\u2019t save.";
+      (onFail || showErr)(msg);
+      return null;
+    }, function () { (onFail || showErr)("Couldn\u2019t reach the server. Check your connection and try again."); return null; });
+  }
+  function photoUrl(p) { return p.indexOf("/img/") === 0 ? SHOP_URL + p : CFG.supabaseUrl.replace(/\/+$/, "") + "/storage/v1/object/public/" + BUCKET + "/" + p; }
+  function slug(s) { return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f'\u2019]/g, "").replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-+|-+$/g, ""); }
+  function shopPrice(p) { return p.price_cents == null ? "No price yet" : money(p.price_cents / 100); }
+
+  function drawShop() {
+    st.edit = null;
+    Promise.all([
+      db(function (c) { return c.from("shop_products").select("*").order("sort").order("name"); }),
+      db(function (c) { return c.from("shop_settings").select("*").maybeSingle(); }),
+    ]).then(function (r) {
+      if (st.tab !== "shop") return;
+      if (!r[0]) { $("adm-panel").innerHTML = card("Shop", '<p class="muted">Couldn\u2019t load the products.</p>', refreshBtn("shop")); return; }
+      st.shop = Array.isArray(r[0]) ? r[0] : [];
+      var s = r[1] && r[1].beta_text !== undefined ? r[1] : { beta_on: true, beta_text: "" };
+      $("adm-panel").innerHTML =
+        card("Products", '<p class="muted">These show on <a href="' + SHOP_URL + '" target="_blank" rel="noopener">shop.salaamstreet.com</a> straight away.</p>' +
+          '<div class="adm-actions mt-1"><button class="btn btn-sm" type="button" data-act="shop-new">' + icon("plus") + "<span>Add a product</span></button></div>" +
+          shopRows("product", "No products yet.") +
+          '<h3 class="adm-h3">Ideas (shown at the bottom, can\u2019t be bought)</h3>' + shopRows("idea", "No ideas yet."), refreshBtn("shop")) +
+        card("Beta note", '<form class="adm-banner" id="adm-shop-beta"><label class="field-l" for="adm-beta-text"><b>Text</b></label>' +
+          '<textarea class="input" id="adm-beta-text" rows="2" maxlength="200">' + esc(s.beta_text) + "</textarea>" +
+          '<div class="lab-kill row-between"><div><b>Show it</b><p class="muted">Shown at the top of every shop page.</p></div>' +
+          '<label class="switch"><input type="checkbox" id="adm-beta-on"' + (s.beta_on ? " checked" : "") + ' aria-label="Show the beta note" /><span class="trk"></span><span class="th"></span></label></div>' +
+          '<div class="lab-set-foot"><button class="btn btn-sm" type="submit">Save note</button><span class="muted" id="adm-beta-out" role="status"></span></div></form>');
+    });
+  }
+  function shopRows(kind, empty) {
+    var list = st.shop.filter(function (p) { return p.kind === kind; });
+    if (!list.length) return '<p class="muted">' + empty + "</p>";
+    return '<div class="adm-list mt-1">' + list.map(function (p, i) {
+      var id = esc(p.id), name = esc(p.name);
+      return '<div class="adm-post adm-shop-row">' + (p.images[0] ? '<img class="adm-shop-img" src="' + esc(photoUrl(p.images[0])) + '" alt="" width="64" height="48" loading="lazy" />' : '<span class="adm-shop-img"></span>') +
+        '<div class="adm-post-main"><b>' + name + '</b><span class="lab-badges">' +
+          (p.visible ? "" : badge("badge-muted", "Hidden")) + (kind === "product" ? badge(p.status === "sale" ? "badge-ok" : "badge-muted", STATUS.filter(function (x) { return x[0] === p.status; })[0][1]) + '<span class="muted">' + esc(shopPrice(p)) + "</span>" : "") + "</span></div>" +
+        '<div class="adm-shop-acts"><button class="icon-btn" type="button" data-act="shop-up" data-id="' + id + '" aria-label="Move ' + name + ' up"' + (i ? "" : " disabled") + '>↑</button>' +
+        '<button class="icon-btn" type="button" data-act="shop-down" data-id="' + id + '" aria-label="Move ' + name + ' down"' + (i < list.length - 1 ? "" : " disabled") + '>↓</button>' +
+        '<button class="btn btn-outline btn-sm" type="button" data-act="shop-edit" data-id="' + id + '" aria-label="Edit ' + name + '">Edit</button></div></div>';
+    }).join("") + "</div>";
+  }
+  function shopField(id, label, control, hint) {
+    return '<div class="field"><label for="' + id + '">' + label + "</label>" + control + (hint ? '<span class="tiny">' + hint + "</span>" : "") + "</div>";
+  }
+  function shopSwitch(id, title, text, on) {
+    return '<div class="lab-kill row-between"><div><b>' + title + '</b><p class="muted">' + text + '</p></div><label class="switch"><input type="checkbox" id="' + id + '"' + (on ? " checked" : "") +
+      ' aria-label="' + title + '" /><span class="trk"></span><span class="th"></span></label></div>';
+  }
+  /** The add/edit form. st.edit holds the product as saved and its photos: { path } already online, or { blob, url } waiting to be uploaded. */
+  function shopForm(p) {
+    var isNew = !p;
+    p = p || { id: "", kind: "product", name: "", price_cents: null, status: "soon", visible: true, summary: "", about: "", includes: [], sizes: [], images: [], alt: "", sketch: false, buy_url: "" };
+    st.edit = { p: p, isNew: isNew, photos: p.images.map(function (x) { return { path: x }; }) };
+    var input = function (id, v, extra) { return '<input class="input" id="' + id + '" value="' + esc(v == null ? "" : v) + '" ' + (extra || "") + " />"; };
+    $("adm-panel").innerHTML = card(isNew ? "Add a product" : "Edit " + p.name,
+      '<form class="adm-shop-form" id="adm-shop-form" novalidate>' +
+        shopField("sh-name", "Name", input("sh-name", p.name, 'maxlength="80" required autocomplete="off"')) +
+        (isNew ? shopField("sh-id", "Web address", input("sh-id", "", 'maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false"'), "Filled in from the name. It can\u2019t be changed later.") : "") +
+        '<div class="lab-set-grid">' +
+          shopField("sh-kind", "Type", '<select class="input" id="sh-kind"><option value="product"' + (p.kind === "product" ? " selected" : "") + '>Product</option><option value="idea"' + (p.kind === "idea" ? " selected" : "") + ">Idea (can\u2019t be bought)</option></select>") +
+          shopField("sh-price", "Price in dollars", input("sh-price", p.price_cents == null ? "" : (p.price_cents / 100).toFixed(2), 'inputmode="decimal" placeholder="20.00" autocomplete="off"'), "Leave empty if you haven\u2019t decided.") +
+          shopField("sh-status", "Status", '<select class="input" id="sh-status">' + STATUS.map(function (o) { return '<option value="' + o[0] + '"' + (p.status === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>") +
+        "</div>" +
+        shopField("sh-url", "Checkout link", input("sh-url", p.buy_url, 'type="url" maxlength="500" placeholder="https://" autocomplete="off"'), "Needed for \u201cOn sale\u201d. The Buy button opens it.") +
+        shopField("sh-summary", "Short line", input("sh-summary", p.summary, 'maxlength="160"'), "Shown under the name on the home page.") +
+        shopField("sh-about", "Description", '<textarea class="input" id="sh-about" rows="4" maxlength="2000">' + esc(p.about) + "</textarea>") +
+        shopField("sh-includes", "What\u2019s included", '<textarea class="input" id="sh-includes" rows="4">' + esc(p.includes.join("\n")) + "</textarea>", "One thing per line, up to 12.") +
+        shopField("sh-sizes", "Sizes", input("sh-sizes", p.sizes.join(", "), 'placeholder="S, M, L, XL"'), "Separate with commas. Leave empty if there\u2019s only one.") +
+        '<fieldset class="adm-shop-photos"><legend>Photos</legend><div id="sh-photos"></div>' +
+          '<input class="visually-hidden" id="sh-file" type="file" accept="image/*" multiple /><label class="btn btn-outline btn-sm" for="sh-file">' + icon("plus") + "<span>Add photos</span></label>" +
+          '<p class="tiny">Up to ' + MAX_PHOTOS + ". The first one is the main photo. They\u2019re made smaller, and hidden details like location are removed.</p></fieldset>" +
+        shopField("sh-alt", "Describe the main photo", input("sh-alt", p.alt, 'maxlength="200"'), "For people who can\u2019t see it.") +
+        shopSwitch("sh-sketch", "This is a sketch", "Adds a note that the real product may look different.", p.sketch) +
+        shopSwitch("sh-visible", "Show in the shop", "Turn this off to keep it as a draft.", p.visible) +
+        '<p class="field-error" id="sh-err" role="alert"></p>' +
+        '<div class="adm-actions"><button class="btn" type="submit" id="sh-save">' + (isNew ? "Add product" : "Save changes") + '</button><button class="btn btn-ghost" type="button" data-act="shop-back">Cancel</button>' +
+          (isNew ? "" : '<button class="btn btn-ghost adm-shop-del" type="button" data-act="shop-delete">Delete</button>') + "</div></form>");
+    drawPhotos();
+    if (isNew) $("sh-name").oninput = function () { if (!st.edit.ownId) $("sh-id").value = slug(this.value); };
+    if (isNew) $("sh-id").oninput = function () { st.edit.ownId = !!this.value; };
+    $("sh-file").onchange = function () { addPhotos(this); };
+    $("sh-name").focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  function drawPhotos() {
+    var ph = st.edit.photos;
+    $("sh-photos").innerHTML = ph.map(function (x, i) {
+      return '<div class="adm-photo"><img src="' + esc(x.url || photoUrl(x.path)) + '" alt="Photo ' + (i + 1) + '" />' +
+        (i ? '<button class="btn btn-ghost btn-sm" type="button" data-act="photo-first" data-i="' + i + '">Make main</button>' : '<span class="badge badge-ok">Main</span>') +
+        '<button class="btn btn-ghost btn-sm" type="button" data-act="photo-remove" data-i="' + i + '" aria-label="Remove photo ' + (i + 1) + '">Remove</button></div>';
+    }).join("");
+  }
+  /** Draw a photo again at up to 1600px. This also drops its location and camera details. */
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("bad image")); };
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas"), x = c.getContext("2d");
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); // see-through pictures get a white background
+        x.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) {
+          if (b && b.type === "image/webp") return resolve(b);
+          c.toBlob(function (j) { if (j) resolve(j); else reject(new Error("no blob")); }, "image/jpeg", 0.86); // Safari can't write WebP
+        }, "image/webp", 0.84);
+      };
+      img.src = url;
+    });
+  }
+  function addPhotos(input) {
+    var edit = st.edit, err = $("sh-err"), files = [].slice.call(input.files || []);
+    input.value = "";
+    err.textContent = "";
+    if (edit.photos.length + files.length > MAX_PHOTOS) { err.textContent = "A product can have up to " + MAX_PHOTOS + " photos."; files = files.slice(0, Math.max(0, MAX_PHOTOS - edit.photos.length)); }
+    files.reduce(function (before, f) {
+      return before.then(function () { return shrink(f); }).then(function (b) {
+        if (st.edit !== edit || edit.photos.length >= MAX_PHOTOS) return;
+        edit.photos.push({ blob: b, url: URL.createObjectURL(b) });
+        drawPhotos();
+      }, function () { if (st.edit === edit && $("sh-err")) $("sh-err").textContent = "\u201c" + f.name + "\u201d couldn\u2019t be opened as a photo. Try a JPG or PNG."; });
+    }, Promise.resolve());
+  }
+  function removePhotos(paths) {
+    paths = paths.filter(function (x) { return x && x.indexOf("/img/") !== 0; }); // /img/ files belong to the shop's own site
+    return paths.length ? db(function (c) { return c.storage.from(BUCKET).remove(paths); }, function () { /* a leftover file is harmless */ }) : Promise.resolve(true);
+  }
+  function lines(v, sep) { return v.split(sep).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function saveShop() {
+    var edit = st.edit, err = $("sh-err"), save = $("sh-save"), v = function (id) { return $(id).value.trim(); };
+    function stop(msg, id) { err.textContent = msg; save.disabled = false; save.textContent = edit.isNew ? "Add product" : "Save changes"; if (id) $(id).focus(); }
+    err.textContent = "";
+    var id = edit.isNew ? slug(v("sh-id") || v("sh-name")) : edit.p.id, price = v("sh-price").replace(/^\$/, "");
+    if (!v("sh-name")) return stop("Give it a name.", "sh-name");
+    if (!id) return stop("Write a web address with English letters, such as prayer-mat.", "sh-id");
+    if (price && (!/^\d+(\.\d{1,2})?$/.test(price) || Number(price) > 10000)) return stop("Write the price like 20 or 20.50.", "sh-price");
+    if (v("sh-url") && !/^https:\/\/[^\s"<>]+$/.test(v("sh-url"))) return stop("The checkout link has to start with https://", "sh-url");
+    if (v("sh-status") === "sale" && v("sh-kind") === "product" && !v("sh-url")) return stop("\u201cOn sale\u201d needs a checkout link.", "sh-url");
+    var row = {
+      kind: v("sh-kind"), name: v("sh-name"), price_cents: price ? Math.round(Number(price) * 100) : null, status: v("sh-kind") === "idea" ? "soon" : v("sh-status"), buy_url: v("sh-url") || null,
+      summary: v("sh-summary"), about: v("sh-about"), includes: lines($("sh-includes").value, "\n"), sizes: lines($("sh-sizes").value, ","), alt: v("sh-alt"), sketch: $("sh-sketch").checked, visible: $("sh-visible").checked,
+    };
+    if (row.includes.length > 12 || row.sizes.length > 12) return stop("Use up to 12 lines and 12 sizes.");
+    save.disabled = true;
+    save.textContent = "Saving…";
+    var uploaded = [], message = "";
+    function note(m) { message = m; }
+    edit.photos.reduce(function (before, x) {
+      return before.then(function (ok) {
+        if (!ok || x.path) return ok;
+        var path = id + "/" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) + (x.blob.type === "image/webp" ? ".webp" : ".jpg");
+        return db(function (c) { return c.storage.from(BUCKET).upload(path, x.blob, { contentType: x.blob.type, cacheControl: "31536000" }); }, note)
+          .then(function (r) { if (r) { x.newPath = path; uploaded.push(path); } return !!r; });
+      });
+    }, Promise.resolve(true)).then(function (ok) {
+      if (!ok) return null;
+      row.images = edit.photos.map(function (x) { return x.path || x.newPath; });
+      return db(function (c) {
+        if (!edit.isNew) return c.from("shop_products").update(row).eq("id", id).select("id").single();
+        row.id = id;
+        row.sort = (st.shop || []).reduce(function (m, p) { return Math.max(m, p.sort); }, 0) + 10;
+        return c.from("shop_products").insert(row).select("id").single();
+      }, note);
+    }).then(function (saved) {
+      if (!saved) { removePhotos(uploaded); if (st.edit === edit && $("sh-err")) stop(message || "Couldn\u2019t save."); return; }
+      removePhotos(edit.p.images.filter(function (x) { return row.images.indexOf(x) === -1; }));
+      SS.toast(edit.isNew ? "Product added." : "Saved.");
+      if (st.tab === "shop") draw();
+    });
+  }
+  /** Shop buttons; returns true when it handled the click. */
+  function shopClick(act, b) {
+    var find = function (id) { return (st.shop || []).filter(function (p) { return p.id === id; })[0]; };
+    if (act === "shop-new") { shopForm(null); return true; }
+    if (act === "shop-edit") { shopForm(find(b.getAttribute("data-id"))); return true; }
+    if (act === "shop-back") { draw(); return true; }
+    if (act === "photo-remove" || act === "photo-first") {
+      var x = st.edit.photos.splice(Number(b.getAttribute("data-i")), 1)[0];
+      if (act === "photo-first") st.edit.photos.unshift(x);
+      drawPhotos();
+      return true;
+    }
+    if (act === "shop-delete") {
+      var p = st.edit.p;
+      if (!confirm("Delete \u201c" + p.name + "\u201d and its photos? This can\u2019t be undone. To take it off the shop but keep it, turn off \u201cShow in the shop\u201d instead.")) return true;
+      b.disabled = true;
+      db(function (c) { return c.from("shop_products").delete().eq("id", p.id).select("id").single(); }).then(function (r) {
+        b.disabled = false;
+        if (!r) return;
+        removePhotos(p.images);
+        SS.toast("Product deleted.");
+        draw();
+      });
+      return true;
+    }
+    if (act === "shop-up" || act === "shop-down") {
+      var me = find(b.getAttribute("data-id")), list = st.shop.filter(function (q) { return q.kind === me.kind; }), i = list.indexOf(me), j = i + (act === "shop-up" ? -1 : 1);
+      if (!list[j]) return true;
+      list.splice(j, 0, list.splice(i, 1)[0]);
+      [].forEach.call(document.querySelectorAll('[data-act="shop-up"],[data-act="shop-down"]'), function (x) { x.disabled = true; });
+      Promise.all(list.map(function (q, n) {
+        return q.sort === (n + 1) * 10 ? true : db(function (c) { return c.from("shop_products").update({ sort: (n + 1) * 10 }).eq("id", q.id).select("id").single(); });
+      })).then(function (r) { if (r.every(Boolean)) draw(); else drawShop(); });
+      return true;
+    }
+    return false;
+  }
+
   function reasonSelect(id, value) {
     return '<select class="input input-sm" id="' + id + '">' + REASONS.map(function (r) {
       return '<option value="' + r[0] + '"' + (r[0] === value ? " selected" : "") + ">" + esc(r[1]) + "</option>";
@@ -1021,6 +1221,7 @@
     }
     var act = b.getAttribute("data-act");
     if (act === "refresh") return draw();
+    if (shopClick(act, b)) return;
     if (act === "filter") { st.q.filter = b.getAttribute("data-filter"); return drawUsers(); }
     if (act === "more") return drawUsers(true);
     if (act === "log-more") return drawLog(true);
@@ -1096,6 +1297,14 @@
       if (em && confirm("Block " + em + " from making a SalaamStreet account?")) simple("blocked_set", { add: em, reason: $("adm-block-reason").value }, f.querySelector("button"), "Email blocked.");
       return;
     }
+    if (f.id === "adm-shop-form") return saveShop();
+    if (f.id === "adm-shop-beta") {
+      var sout = $("adm-beta-out");
+      sout.textContent = "Saving…";
+      db(function (c) { return c.from("shop_settings").update({ beta_text: $("adm-beta-text").value.trim(), beta_on: $("adm-beta-on").checked }).eq("id", true).select("id").single(); }, function (m) { sout.textContent = m; })
+        .then(function (ok) { if (ok) sout.textContent = "Saved."; });
+      return;
+    }
     if (f.id === "adm-banner-form") {
       var bout = $("adm-banner-out"), u = $("adm-banner-until").value;
       bout.textContent = "Saving…";
@@ -1158,5 +1367,5 @@
     start();
   };
   SS.adminLeave = function () { clearInterval(waitTimer); clearInterval(st.timer); var d = $("admin-dialog"); if (d && d.open) d.close(); };
-  VIEWS = { overview: drawOverview, analytics: drawAnalytics, finals: drawFinals, users: drawUsers, flags: drawFlags, appeals: drawAppeals, ai: drawAi, msa: drawMsa, banner: drawBanner, admins: drawAdmins, log: drawLog };
+  VIEWS = { overview: drawOverview, analytics: drawAnalytics, finals: drawFinals, users: drawUsers, flags: drawFlags, appeals: drawAppeals, ai: drawAi, msa: drawMsa, banner: drawBanner, shop: drawShop, admins: drawAdmins, log: drawLog };
 })();

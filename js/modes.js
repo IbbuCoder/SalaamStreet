@@ -25,6 +25,16 @@
   /** Pick the Arabic or English side of a {en, ar} content pair. */
   function L(o) { return !o ? "" : typeof o === "string" ? o : (isAr() && o.ar) || o.en || ""; }
 
+  /* 3.1.2: Modes are hidden from everyone. While HIDDEN is true nobody sees a mode:
+     no picker, no top-bar badge, no mode panel on Home, no suggestions, no Modes or
+     Family card on Account, and old #/modes, #/mode/…, #/family and #/kids links
+     open Home (app.js). A mode someone already chose stays saved but isn't applied,
+     so setting HIDDEN to false brings everything back exactly as it was. One
+     exception: a child's device that is already paired to Kids Mode stays locked
+     to the Kids area, because that lock is a parent's safety setting.
+     (Tests that drive Modes set window.SS_SHOW_MODES = true before the page loads.) */
+  var HIDDEN = window.SS_SHOW_MODES !== true;
+
   var QUICK = {
     qibla: ["#/qibla", "compass", "nav.qibla"], quran: ["#/quran", "book", "nav.quran"],
     adhkar: ["#/adhkar", "sunrise", "nav.adhkar"], mosques: ["#/mosques", "mosque", "nav.mosques"],
@@ -67,6 +77,7 @@
   }
   function active() {
     if (kidDevice()) return "kids";
+    if (HIDDEN) return "normal";
     var v = SS.store.get("mode:active");
     var id = v && typeof v === "object" ? v.id : null;
     return get(id) && id !== "kids" ? id : "normal";
@@ -254,6 +265,7 @@
   var suggestedThisVisit = false;
   var SUGGEST_GAP = 30 * 86400000;
   function suggest(id, view) {
+    if (HIDDEN) return;
     if (suggestedThisVisit || active() === id || active() === "kids" || !get(id)) return;
     var dis = SS.store.get("mode:dismissed", {}) || {};
     if (dis[id] && Date.now() - dis[id] < SUGGEST_GAP) return;
@@ -388,6 +400,7 @@
     LIST: MODES, get: get, active: active, set: setMode, apply: apply, choose: choose, icon: modeIcon, openSheet: openSheet,
     quietUntil: quietUntil, setQuiet: function (v) { SS.store.set("modes:quiet", v); apply(); }, home: function () { if (SS.currentView() === "home") homeMode(); },
     kidDevice: kidDevice, kidLocked: function () { return !!kidDevice(); },
+    hidden: function () { return HIDDEN; },
     quiet: quietOn, load: load, withModule: withModule, suggest: suggest,
     L: L, duaHtml: duaHtml, libraryDua: libraryDua, checklist: checklist, checklistCount: checklistCount,
     offlineBadge: offlineBadge, tabs: tabs,

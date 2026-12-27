@@ -225,8 +225,76 @@
   ];
 
   /* ── Version & release notes (newest first) ──────────────────────── */
-  SS.VERSION = "3.0.6";
+  SS.VERSION = "3.1.3";
   SS.CHANGELOG = [
+    {
+      v: "3.1.3", date: "2026-12-26",
+      en: "A link to the Shop", ar: "رابط إلى المتجر",
+      den: "The SalaamStreet Shop is in beta at shop.salaamstreet.com. Nothing is on sale yet, and SalaamStreet itself stays free.",
+      dar: "متجر SalaamStreet متاح الآن كنسخة تجريبية على shop.salaamstreet.com. لا شيء معروض للبيع بعد، ويبقى SalaamStreet نفسه مجانيًا.",
+      groups: [
+        { en: "Shop", ar: "المتجر", items: [
+          { en: "Shop is in the sidebar on computers and in All on phones", ar: "المتجر في القائمة الجانبية على الحواسيب، وفي «الكل» على الهواتف" },
+          { en: "Your SalaamStreet account works there too. The shop never sees your prayers, Qur'an progress or bookmarks", ar: "حسابك في SalaamStreet يعمل هناك أيضًا. ولا يرى المتجر صلواتك ولا تقدمك في القرآن ولا إشاراتك المرجعية" },
+        ] },
+      ],
+    },
+    {
+      v: "3.1.2", date: "2026-12-26",
+      en: "Modes are hidden", ar: "إخفاء الأوضاع",
+      den: "Modes no longer show anywhere in SalaamStreet. Nothing was deleted: if you had chosen a mode, it's kept and can come back in a later update.",
+      dar: "لم تعد الأوضاع تظهر في أي مكان في SalaamStreet. لم يُحذف شيء: إن كنت قد اخترت وضعًا فهو محفوظ ويمكن أن يعود في تحديث لاحق.",
+      groups: [
+        { en: "Modes", ar: "الأوضاع", items: [
+          { en: "No more Modes or Family & Kids Mode cards on the Account page", ar: "لا مزيد من بطاقتي الأوضاع ووضع العائلة والأطفال في صفحة الحساب" },
+          { en: "No more \"try Mosque Mode\" tips on the Mosques page, Travel or Hajj tips elsewhere, mode badge at the top or mode panel on Home", ar: "لا مزيد من اقتراح «جرّب وضع المسجد» في صفحة المساجد، ولا اقتراحات السفر أو الحج، ولا شارة الوضع في الأعلى، ولا لوحة الوضع في الرئيسية" },
+          { en: "Old links to Modes and Family open Home instead", ar: "الروابط القديمة إلى الأوضاع والعائلة تفتح الرئيسية بدلًا منها" },
+        ] },
+      ],
+    },
+    {
+      v: "3.1.1", date: "2026-12-26",
+      en: "An easier-to-spot Qibla button", ar: "زر قبلة أوضح",
+      den: "The Qibla button on the Prayer page is now a big green button in the next prayer's card, so it's easy to find.",
+      dar: "أصبح زر القبلة في صفحة الصلاة زرًا أخضر كبيرًا داخل بطاقة الصلاة القادمة، فيسهل العثور عليه.",
+      groups: [
+        { en: "Prayer page", ar: "صفحة الصلاة", items: [
+          { en: "The Qibla button is filled green and larger, right under the next prayer's time on phones and tablets", ar: "زر القبلة أخضر ممتلئ وأكبر، تحت وقت الصلاة القادمة مباشرة على الهواتف والأجهزة اللوحية" },
+          { en: "On computers it sits beside the next prayer's time", ar: "وعلى الحواسيب يظهر بجانب وقت الصلاة القادمة" },
+        ] },
+      ],
+    },
+    {
+      v: "3.1.0", date: "2026-12-26",
+      en: "The dome menu", ar: "قائمة القبة",
+      den: "A new way around SalaamStreet on your phone: the round button in the middle of the bottom bar opens a half-dome of shortcuts. The Qibla is now on the Prayer page, and Settings has its own tab, with your account at the top.",
+      dar: "طريقة جديدة للتنقل في SalaamStreet على هاتفك: الزر الدائري في وسط الشريط السفلي يفتح نصف قبة من الاختصارات. أصبحت القبلة في صفحة الصلاة، وصار للإعدادات تبويب خاص بها وحسابك في أعلاها.",
+      groups: [
+        { en: "Bottom bar", ar: "الشريط السفلي", items: [
+          { en: "The bottom bar is now Home, Qur'an, the round button, Prayer and Settings", ar: "أصبح الشريط السفلي: الرئيسية، القرآن، الزر الدائري، الصلاة، الإعدادات" },
+          { en: "The round button opens a half-dome with Calendar, Mosques, Duas, SalaamStreet AI, About and All. Tap the X or anywhere outside it to close it", ar: "يفتح الزر الدائري نصف قبة فيها التقويم والمساجد والأدعية ومساعد SalaamStreet الذكي وحول والكل. اضغط X أو أي مكان خارجها لإغلاقها" },
+          { en: "All opens every other page: Qibla, Hadith, 99 Names, Stories, Offline and more", ar: "«الكل» يفتح بقية الصفحات: القبلة والحديث وأسماء الله الحسنى والقصص ودون اتصال وغيرها" },
+        ] },
+        { en: "Prayer and Settings", ar: "الصلاة والإعدادات", items: [
+          { en: "A Qibla button sits right next to the next prayer on the Prayer page", ar: "زر القبلة بجانب الصلاة القادمة مباشرة في صفحة الصلاة" },
+          { en: "Settings has your account at the top: sign in, your profile and sync", ar: "حسابك في أعلى الإعدادات: تسجيل الدخول وملفك الشخصي والمزامنة" },
+          { en: "Nothing was removed and old links still work. On tablets and computers the sidebar is the same as before", ar: "لم يُحذف شيء وما زالت الروابط القديمة تعمل. وعلى الأجهزة اللوحية والحواسيب بقي الشريط الجانبي كما كان" },
+        ] },
+      ],
+    },
+    {
+      v: "3.0.7", date: "2026-12-26",
+      en: "A tidier menu", ar: "قائمة أبسط",
+      den: "The menu is shorter, so the things you use most are easier to find. Nothing was removed: the pages that left the menu still open from links.",
+      dar: "أصبحت القائمة أقصر، فيسهل الوصول إلى ما تستخدمه أكثر. لم يُحذف شيء: ما زالت الصفحات التي خرجت من القائمة تُفتح من الروابط.",
+      groups: [
+        { en: "Menu", ar: "القائمة", items: [
+          { en: "Modes, NVHS MSA, Adhkar, Dhikr and Learn Arabic are no longer in the More menu or the sidebar", ar: "لم تعد الأوضاع ورابطة NVHS MSA والأذكار والذكر وتعلّم العربية في قائمة «المزيد» ولا في الشريط الجانبي" },
+          { en: "Adhkar and Dhikr are still on Home, and the mode button at the top still appears while a mode is on", ar: "ما زالت الأذكار والذكر في الصفحة الرئيسية، وما زال زر الوضع في الأعلى يظهر ما دام أحد الأوضاع مفعّلًا" },
+          { en: "Bookmarks and old links to these pages still work, and nothing you saved was changed", ar: "ما زالت الإشارات المرجعية والروابط القديمة لهذه الصفحات تعمل، ولم يتغير شيء مما حفظته" },
+        ] },
+      ],
+    },
     {
       v: "3.0.6", date: "2026-11-30",
       en: "How did you hear about us?", ar: "كيف سمعت عنا؟",
