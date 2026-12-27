@@ -262,13 +262,6 @@
   /** Asked per account (the admin function's "me") and remembered on the device: a yes for 5 minutes
       (it also brings the count of flags and appeals), a no for 6 hours. */
   function adminLink(force) {
-    // TEMPORARY (Nov 2026): with the admin access code saved on this device (js/config.js), the link shows
-    // without an account. The Admin Panel checks the code with the server when it opens.
-    if (configured() && SS.adminCode && SS.adminCode.get()) {
-      var cc = get(localStorage, ADMIN_KEY);
-      showAdmin(true, cc && cc.uid === "code" ? cc.count : 0);
-      return;
-    }
     var user = signedIn() && SS.account.user();
     if (!user || !configured()) { showAdmin(false); return; }
     var c = get(localStorage, ADMIN_KEY);

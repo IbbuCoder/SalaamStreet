@@ -450,43 +450,14 @@ test("3.0.6: how people heard about SalaamStreet — anonymous answers, asked on
   assert.equal((await one("select count(*)::int as n from public.heard_accounts where user_id = $1", [ID.helper])).n, 0);
 });
 
-test("TEMPORARY (Nov 2026): the access code opens the Admin Panel as the owner, until it switches off", async () => {
-  const { CODE_ACCESS } = await load();
-  // A test code (the real one is never written down in the repo, only its hash in core.js).
-  const TEST = "test-code-123", HASH = require("crypto").createHash("sha256").update(TEST).digest("hex");
-  assert.match(CODE_ACCESS.sha256, /^[0-9a-f]{64}$/);
-  const before = Date.parse(CODE_ACCESS.until) - 86400000, after = Date.parse(CODE_ACCESS.until) + 1000;
-  const code = (c) => ({ "x-admin-code": c });
-
-  const on = await setup({ now: () => before, env: { ADMIN_CODE_SHA256: HASH } });
-  const me = await on.call(null, { action: "me" }, null, code(TEST));
-  assert.equal(me.status, 200, JSON.stringify(me.body));
-  assert.equal(me.body.admin, true);
-  assert.equal(me.body.email, users.owner.email.toLowerCase(), "acts as the owner's admin account");
-  assert.equal((await on.call(null, { action: "me" }, null, code(" " + TEST + " "))).status, 200, "spaces around it are fine");
-  const ban = await on.call(null, { action: "ban", id: ID.troll, days: 7, reason: "offensive_name" }, null, code(TEST));
-  assert.equal(ban.status, 200, JSON.stringify(ban.body));
-  assert.equal((await on.one("select admin_id from public.admin_audit where action = 'ban'")).admin_id, ID.owner, "logged under the owner");
-  const wrong = await on.call(null, { action: "overview" }, null, code(TEST + "x"));
-  assert.equal(wrong.status, 403);
-  assert.equal(wrong.body.error, "bad_code");
-  assert.equal((await on.call(null, { action: "overview" }, null, code(""))).body.error, "bad_code");
-  assert.equal((await on.call(null, { action: "me" })).status, 401, "no code and no sign-in: still refused");
-  const pre = await on.call(null, { action: "me" }, null, code(TEST));
-  assert.equal(pre.status, 200);
-
-  const expired = await setup({ now: () => after, env: { ADMIN_CODE_SHA256: HASH } });
-  const late = await expired.call(null, { action: "me" }, null, code(TEST));
-  assert.equal(late.status, 401);
-  assert.equal(late.body.error, "code_off");
-  assert.equal((await expired.call("owner", { action: "me" })).status, 200, "signing in still works after it's off");
-
-  const killed = await setup({ now: () => before, env: { ADMIN_CODE_SHA256: HASH, ADMIN_CODE_DISABLED: "1" } });
-  assert.equal((await killed.call(null, { action: "me" }, null, code(TEST))).body.error, "code_off", "the secret switches it off at once");
-
-  await on.pg.exec("set role authenticated;");
-  await assert.rejects(on.pg.query("select public.admin_code_user()"), /permission denied/, "only the server can ask who the code acts as");
-  await on.pg.exec("reset role;");
+test("the old admin access code no longer opens anything", async () => {
+  const mod = await load();
+  assert.equal(mod.CODE_ACCESS, undefined, "the access-code block is gone");
+  const { call, pg } = await setup();
+  const r = await call(null, { action: "me" }, null, { "x-admin-code": "anything" });
+  assert.equal(r.status, 401, "a code header without a sign-in is refused like any signed-out request");
+  assert.equal(r.body.error, "signed_out");
+  assert.equal((await pg.query("select count(*)::int as n from pg_proc where proname = 'admin_code_user'")).rows[0].n, 0);
 });
 
 test("finals: /finals sends anonymous study stats, and only admins see them on the Finals tab", async () => {
