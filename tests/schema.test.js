@@ -212,3 +212,30 @@ test("shop: only admins signed in with Google manage products; everyone reads th
   const log = (await pg.query(`select action, detail from public.admin_audit where action like 'shop%' order by id`)).rows.map((r) => r.action + ":" + r.detail);
   assert.deepEqual(log, ["shop_add:mat", "shop_add:hidden", "shop_add:x4", "shop_edit:Prayer mat", "shop_delete:Prayer mat"]);
 });
+
+test("printify: links and costs are for admins only, and every change is logged", async () => {
+  const pg = await db();
+  await pg.exec(`
+    alter table auth.users add column email_confirmed_at timestamptz;
+    create table auth.identities (user_id uuid, provider text);`);
+  await pg.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, 'boss@x.io', now()), ($2, 'b@x.io', now())`, [A, B]);
+  await pg.query(`insert into auth.identities values ($1, 'google'), ($2, 'google')`, [A, B]);
+  await pg.query(`insert into public.app_admins (email_hash) values (sha256(convert_to('boss@x.io', 'UTF8')))`);
+  const refused = /row-level security|permission denied/;
+  const add = (uid, url) => as(pg, uid, `insert into public.shop_printify (product_id, printify_url, cost_cents) values ('tee', $1, 934)`, [url]);
+  await assert.rejects(add(B, "https://printify.com/app/products/145"), refused);
+  await assert.rejects(add(A, "https://evil.example/"), /check constraint/);
+  await add(A, "https://printify.com/app/products/145");
+  assert.equal((await as(pg, A, `select * from public.shop_printify`)).rows.length, 1);
+  assert.equal((await as(pg, B, `select * from public.shop_printify`)).rows.length, 0);
+  await as(pg, B, `update public.shop_printify set cost_cents = 1`);
+  await as(pg, B, `delete from public.shop_printify`);
+  await pg.exec("set role anon");
+  try { await assert.rejects(pg.query(`select * from public.shop_printify`), refused); } finally { await pg.exec("reset role"); }
+  assert.equal((await as(pg, A, `select cost_cents from public.shop_printify`)).rows[0].cost_cents, 934);
+  await as(pg, A, `update public.shop_printify set stage = 'sample'`);
+  await as(pg, A, `delete from public.shop_products where id = 'tee'`); // takes its Printify row with it
+  assert.equal((await as(pg, A, `select * from public.shop_printify`)).rows.length, 0);
+  const log = (await pg.query(`select action from public.admin_audit where action like 'printify%' order by id`)).rows.map((r) => r.action);
+  assert.deepEqual(log, ["printify_add", "printify_edit", "printify_delete"]);
+});

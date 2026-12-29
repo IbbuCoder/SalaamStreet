@@ -2280,6 +2280,19 @@ body.reading-focus .focus-exit:hover,body.reading-focus .focus-exit:focus-visibl
 .adm-photo img{inline-size:132px;block-size:99px;object-fit:cover;border-radius:10px;background:var(--surface-2)}
 #sh-file:focus-visible + label{outline:2px solid var(--primary);outline-offset:2px}
 .adm-shop-del{color:var(--danger);margin-inline-start:auto}
+.adm-pf-glance{inline-size:100%;min-inline-size:0;margin-block-start:10px}
+.adm-pf-glance th,.adm-pf-glance td{padding:9px 4px;white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+.adm-pf-glance th:first-child{text-align:start;white-space:normal;padding-inline-start:0;color:var(--text);font-size:.85rem}
+.adm-pf-glance th:last-child,.adm-pf-glance td:last-child{padding-inline-end:0}
+.adm-pf-tools{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px 4px;align-items:center}
+.adm-pf-tools .input{inline-size:auto;flex:1 1 150px}
+.adm-pf th[scope="row"]{min-inline-size:130px;font-size:.85rem;color:var(--text);white-space:normal;position:sticky;inset-inline-start:0;background:var(--surface);z-index:1}
+.adm-pf th[scope="row"]>*{display:block;inline-size:fit-content}
+.adm-pf th[scope="row"] .btn{padding-inline:0}
+.adm-pf td .input{inline-size:auto;min-inline-size:0}
+.adm-pf td .tiny{display:block;max-inline-size:22ch}
+.adm-pf-keep{white-space:nowrap;font-weight:700;color:var(--primary-strong)}
+.adm-pf-keep.is-low{color:var(--danger)}
 .adm-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .adm-log-row{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;padding:10px 0;border-block-end:1px solid var(--border);overflow-wrap:anywhere}
 .adm-log-row:last-child{border-block-end:0}

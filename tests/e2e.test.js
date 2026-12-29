@@ -2831,6 +2831,37 @@ test("admin panel: only an admin sees the link and gets in; overview, users, one
   await A.page.click('[data-act="show-words"]');
 
   // The log, and the app remembers the account is an admin: the More menu shows the link.
+  // 3.1.3 Printify tab: profit for what's showing in the shop, and boxes that save. The database is a stand-in here;
+  // tests/schema.test.js checks that only admins can read these rows.
+  await A.page.setViewportSize({ width: 390, height: 844 });
+  await A.page.evaluate((rows) => {
+    window.__saved = [];
+    window.__client = SS.account.client;
+    SS.account.client = () => Promise.resolve({ from: (table) => ({
+      select: () => Promise.resolve({ data: rows, error: null }),
+      update: (row) => ({ eq: (col, id) => ({ select: () => ({ single: () => { window.__saved.push([table, id, row]); return Promise.resolve({ data: {}, error: null }); } }) }) }),
+    }) });
+  }, [
+    { product_id: "hoodie", printify_url: "https://printify.com/app/products/1", provider: "", provider_note: "", cost_cents: 2158, stage: "idea", notes: "", shop_products: { name: "SalaamStreet star hoodie", price_cents: 5800, shipping_cents: 879, visible: true, sort: 10 } },
+    { product_id: "mug", printify_url: "https://printify.com/app/products/1", provider: "", provider_note: "", cost_cents: 503, stage: "idea", notes: "", shop_products: { name: "Test mug", price_cents: 1800, shipping_cents: 729, visible: true, sort: 20 } },
+    { product_id: "tee", printify_url: "https://printify.com/app/products/1", provider: "", provider_note: "", cost_cents: 934, stage: "idea", notes: "", shop_products: { name: "Test tee", price_cents: 2800, shipping_cents: 569, visible: false, sort: 30 } },
+  ]);
+  await A.page.click('[data-tab="printify"]');
+  await A.page.waitForSelector("#pf-glance tbody tr");
+  const glance = await A.page.$$eval("#pf-glance tbody tr", (els) => els.map((e) => [].map.call(e.children, (c) => c.textContent).join("|")));
+  assert.deepEqual(glance, ["Test mug|$18.00|$5.03|$12.97|72%", "SalaamStreet star hoodie|$58.00|$21.58|$36.42|63%"], "best margin first, hidden products left out");
+  assert.ok(await A.page.$eval("#pf-glance", (e) => e.scrollWidth <= e.clientWidth), "the profit list fits a phone");
+  await A.page.fill('[data-pf="price"][data-id="mug"]', "20");
+  await A.page.press('[data-pf="price"][data-id="mug"]', "Tab");
+  await A.page.waitForFunction(() => /\$14\.97\|?75%/.test(document.getElementById("pf-glance").textContent.replace(/\s/g, "")));
+  await A.page.fill('[data-pf="ship"][data-id="mug"]', "6.5");
+  await A.page.press('[data-pf="ship"][data-id="mug"]', "Tab");
+  await A.page.waitForFunction(() => window.__saved.length === 2);
+  assert.deepEqual(await A.page.evaluate(() => window.__saved), [["shop_products", "mug", { price_cents: 2000 }], ["shop_products", "mug", { shipping_cents: 650 }]]);
+  await shot(A.page, "admin-printify-390");
+  await A.page.evaluate(() => { SS.account.client = window.__client; });
+  await A.page.setViewportSize({ width: 1280, height: 900 });
+
   await A.page.click('[data-tab="log"]');
   await A.page.waitForFunction(() => /Banned · n1\*\*\*@gmail\.com — Offensive name or email · until unbanned · email blocked — abusive email/.test(document.getElementById("adm-panel").textContent));
   await A.page.setViewportSize({ width: 390, height: 844 });

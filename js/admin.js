@@ -26,6 +26,8 @@
      delete them, with photos, and the shop's beta note. This tab talks to
      the database directly with the admin's own session; Postgres checks the
      same admin list on every change (public.shop_is_admin()).
+   • Printify — links, providers, costs and profit for each shop
+     product. Admins only: Postgres refuses everyone else, even for reading.
 
    • Hiding the page is NOT the protection: every request carries the
      person's own Supabase session token and the server decides
@@ -43,7 +45,7 @@
 
   var TABS = [
     ["overview", "Overview", "grid"], ["analytics", "Analytics", "chart"], ["finals", "Finals", "target"], ["users", "Users", "users"], ["flags", "Flags", "info"], ["appeals", "Appeals", "chat"],
-    ["ai", "AI", "sparkle"], ["msa", "MSA", "mosque"], ["banner", "Banner", "bell"], ["shop", "Shop", "bag"], ["admins", "Admins", "lock"], ["log", "Log", "scroll"],
+    ["ai", "AI", "sparkle"], ["msa", "MSA", "mosque"], ["banner", "Banner", "bell"], ["shop", "Shop", "bag"], ["printify", "Printify", "chart"], ["admins", "Admins", "lock"], ["log", "Log", "scroll"],
   ];
   /** The Community Rules' ban reasons (public.ban_reasons(); the person sees them in their own language). */
   var REASONS = [["offensive_name", "Offensive name or email"], ["ai_abuse", "Hateful, sexual or disrespectful use of SalaamStreet AI"],
@@ -61,6 +63,7 @@
     msa_post_delete: "Took down an MSA post", denied: "Refused (not an admin)",
     warn: "Warned", appeal: "Appealed a ban", appeal_accept: "Accepted an appeal (ban lifted)", appeal_deny: "Turned down an appeal",
     email_block: "Blocked an email", email_unblock: "Unblocked an email", shop_add: "Added a shop product", shop_edit: "Edited a shop product", shop_delete: "Deleted a shop product", shop_beta: "Changed the shop's beta note",
+    printify_add: "Added a Printify product", printify_edit: "Edited a Printify product", printify_delete: "Removed a Printify product",
     banner_on: "Showed the Home banner", banner_off: "Hid the Home banner",
   };
 
@@ -890,6 +893,150 @@
     return false;
   }
 
+  /* ── Printify: links, providers, costs and profit. Admins only (public.shop_printify). ── */
+  var STAGES = [["idea", "Idea"], ["sample", "Sample ordered"], ["ready", "Ready"], ["in_shop", "In shop"]];
+  var PF_SORTS = [["shop", "Shop order"], ["name", "Name"], ["keep", "Most profit"], ["pct", "Best margin"]];
+  var PF_LINK = /^https:\/\/printify\.com\/[^\s"<>]+$/;
+  /** Dollars typed by a person to cents: null when empty, undefined when it isn't a price. */
+  function cents(v) {
+    v = String(v).trim().replace(/^\$/, "");
+    if (!v) return null;
+    return /^\d+(\.\d{1,2})?$/.test(v) && Number(v) <= 10000 ? Math.round(Number(v) * 100) : undefined;
+  }
+  function dollars(c) { return c == null ? "" : (c / 100).toFixed(2); }
+  function pfKeep(r) { return r.price == null || r.cost_cents == null ? null : r.price - r.cost_cents; }
+  function pfPct(r) { var k = pfKeep(r); return k == null || !r.price ? null : Math.round(k / r.price * 100); }
+  function pfCash(c) { return c == null ? "—" : (c < 0 ? "-" : "") + "$" + dollars(Math.abs(c)); }
+  function pfKeepText(r) { return pfCash(pfKeep(r)) + (pfPct(r) == null ? "" : " (" + pfPct(r) + "%)"); }
+  /** The short list at the top: only what's showing in the shop, best margin first. */
+  function pfGlance() {
+    var list = st.pf.filter(function (r) { return r.visible; }).sort(function (a, b) { return (pfPct(b) || 0) - (pfPct(a) || 0) || a.name.localeCompare(b.name); });
+    $("pf-glance").innerHTML = list.length ? '<table class="adm-table adm-pf-glance"><thead><tr>' + ["Product", "Price", "Cost", "You keep", "Margin"].map(function (h) { return '<th scope="col">' + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      list.map(function (r) {
+        return '<tr><th scope="row">' + esc(r.name) + "</th><td>" + pfCash(r.price) + "</td><td>" + pfCash(r.cost_cents) + '</td><td class="adm-pf-keep' + (pfKeep(r) < 0 ? " is-low" : "") + '">' + pfCash(pfKeep(r)) + "</td><td>" + (pfPct(r) == null ? "—" : pfPct(r) + "%") + "</td></tr>";
+      }).join("") + "</tbody></table>" : '<p class="muted">Nothing is showing in the shop.</p>';
+  }
+  function drawPrintify() {
+    db(function (c) { return c.from("shop_printify").select("*, shop_products(name, price_cents, shipping_cents, visible, sort)"); }).then(function (r) {
+      if (st.tab !== "printify") return;
+      if (!r) { $("adm-panel").innerHTML = card("Printify", '<p class="muted">Couldn’t load the list.</p>', refreshBtn("printify")); return; }
+      st.pf = (Array.isArray(r) ? r : []).map(function (x) {
+        var p = x.shop_products;
+        x.name = p.name; x.price = p.price_cents; x.ship = p.shipping_cents; x.visible = p.visible; x.sort = p.sort;
+        return x;
+      });
+      st.pfq = st.pfq || { search: "", sort: "shop" };
+      $("adm-panel").innerHTML =
+        card("Profit at a glance", '<p class="muted">Only admins can see this. “You keep” is your price minus what Printify charges, before card fees and tax. The buyer pays shipping on top.</p><div id="pf-glance"></div>', refreshBtn("printify")) +
+        card("Edit costs and details", '<p class="muted">Changes save when you leave a box. Price and shipping also change in the shop.</p>' +
+          '<div class="adm-pf-tools"><input class="input input-sm" id="pf-search" type="search" placeholder="Search" aria-label="Search products" value="' + esc(st.pfq.search) + '" />' +
+          '<select class="input input-sm" id="pf-sort" aria-label="Sort by">' + PF_SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === st.pfq.sort ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
+          '<button class="btn btn-outline btn-sm" type="button" data-act="pf-csv">' + icon("download") + "<span>Excel file (CSV)</span></button>" +
+          '<a class="btn btn-ghost btn-sm" href="https://printify.com/app/products" target="_blank" rel="noopener">Open Printify</a></div>' +
+          '<p class="tiny" id="pf-out" role="status"></p><div id="pf-rows"></div>') +
+        card("Add a product", '<form class="adm-shop-form" id="pf-add" novalidate><div class="lab-set-grid">' +
+          shopField("pf-name", "Name", '<input class="input" id="pf-name" maxlength="80" autocomplete="off" />') +
+          shopField("pf-url", "Printify link", '<input class="input" id="pf-url" type="url" maxlength="500" placeholder="https://printify.com/…" autocomplete="off" />') +
+          shopField("pf-cost", "Printify cost", '<input class="input" id="pf-cost" inputmode="decimal" autocomplete="off" />') +
+          shopField("pf-price", "Your price", '<input class="input" id="pf-price" inputmode="decimal" autocomplete="off" />') + "</div>" +
+          '<p class="tiny">It starts hidden from the shop, as “Coming soon”.</p><p class="field-error" id="pf-err" role="alert"></p>' +
+          '<div class="adm-actions"><button class="btn btn-sm" type="submit" id="pf-save">Add product</button></div></form>');
+      $("pf-search").oninput = function () { st.pfq.search = this.value; pfRows(); };
+      $("pf-sort").onchange = function () { st.pfq.sort = this.value; pfRows(); };
+      pfRows();
+    });
+  }
+  function pfList() {
+    var q = st.pfq.search.trim().toLowerCase(), by = st.pfq.sort;
+    var num = function (v) { return v == null ? -Infinity : v; };
+    return st.pf.filter(function (r) { return !q || (r.name + " " + r.provider + " " + r.notes).toLowerCase().indexOf(q) !== -1; }).sort(function (a, b) {
+      var d = by === "keep" ? num(pfKeep(b)) - num(pfKeep(a)) : by === "pct" ? num(pfPct(b)) - num(pfPct(a)) : by === "shop" ? a.sort - b.sort : 0;
+      return d || a.name.localeCompare(b.name);
+    });
+  }
+  function pfRows() {
+    pfGlance();
+    var list = pfList();
+    if (!list.length) { $("pf-rows").innerHTML = '<p class="muted">' + (st.pf.length ? "Nothing matches." : "No products yet.") + "</p>"; return; }
+    $("pf-rows").innerHTML = '<div class="adm-table-wrap"><table class="adm-table adm-pf"><thead><tr>' +
+      ["Product", "Printify cost", "Your price", "You keep", "Buyer pays shipping", "Provider", "Stage", "Notes", "Printify link"].map(function (h) { return '<th scope="col">' + h + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      list.map(function (r) {
+        var id = esc(r.product_id), name = esc(r.name);
+        var box = function (f, v, label, extra) { return '<input class="input input-sm" data-pf="' + f + '" data-id="' + id + '" value="' + esc(v) + '" aria-label="' + label + " for " + name + '" autocomplete="off" ' + (extra || "") + " />"; };
+        var cash = 'inputmode="decimal" size="7"';
+        return '<tr><th scope="row"><b>' + name + "</b>" + badge(r.visible ? "badge-ok" : "badge-muted", r.visible ? "Showing" : "Hidden") +
+          '<button class="btn btn-ghost btn-sm" type="button" data-act="pf-show" data-id="' + id + '" aria-label="' + (r.visible ? "Hide " : "Show ") + name + (r.visible ? " from" : " in") + ' the shop">' + (r.visible ? "Hide" : "Show in shop") + "</button></th>" +
+          "<td>" + box("cost_cents", dollars(r.cost_cents), "Printify cost", cash) + "</td><td>" + box("price", dollars(r.price), "Your price", cash) + "</td>" +
+          '<td class="adm-pf-keep' + (pfKeep(r) < 0 ? " is-low" : "") + '" data-keep="' + id + '">' + pfKeepText(r) + "</td>" +
+          "<td>" + box("ship", dollars(r.ship), "Buyer pays shipping", cash) + "</td><td>" + box("provider", r.provider, "Provider", 'maxlength="80" size="16"') + (r.provider_note ? '<span class="tiny">' + esc(r.provider_note) + "</span>" : "") + "</td>" +
+          '<td><select class="input input-sm" data-pf="stage" data-id="' + id + '" aria-label="Stage for ' + name + '">' + STAGES.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === r.stage ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></td>" +
+          "<td>" + box("notes", r.notes, "Notes", 'maxlength="1000" size="22"') + "</td>" +
+          "<td>" + box("printify_url", r.printify_url, "Printify link", 'type="url" maxlength="500" size="22"') + '<a href="' + esc(r.printify_url) + '" target="_blank" rel="noopener" data-link="' + id + '" aria-label="Open ' + name + ' on Printify">Open</a></td></tr>';
+      }).join("") + "</tbody></table></div>";
+  }
+  function pfFind(id) { return st.pf.filter(function (r) { return r.product_id === id; })[0]; }
+  /** One box changed: check it, save it, and work out the profit again. */
+  function pfChange(t) {
+    var f = t.getAttribute("data-pf"), r = pfFind(t.getAttribute("data-id")), out = $("pf-out"), v = t.value.trim(), old = r[f];
+    var inShop = { price: "price_cents", ship: "shipping_cents" }[f], isMoney = !!inShop || f === "cost_cents"; // price and shipping are public, so they live with the shop product
+    function undo(msg) { out.textContent = msg; t.value = isMoney ? dollars(old) : old; }
+    if (isMoney) { v = cents(v); if (v === undefined) return undo("Write the amount like 20 or 20.50."); }
+    if (f === "printify_url" && !PF_LINK.test(v)) return undo("The link has to start with https://printify.com/");
+    if (v === old) return;
+    out.textContent = "Saving…";
+    var row = {};
+    row[inShop || f] = v;
+    db(function (c) {
+      return inShop ? c.from("shop_products").update(row).eq("id", r.product_id).select("id").single() : c.from("shop_printify").update(row).eq("product_id", r.product_id).select("product_id").single();
+    }, undo).then(function (ok) {
+      if (!ok) return;
+      r[f] = v;
+      out.textContent = "Saved " + r.name + ".";
+      if (isMoney) { t.value = dollars(v); pfGlance(); }
+      [].forEach.call(document.querySelectorAll("[data-keep]"), function (x) {
+        if (x.getAttribute("data-keep") === r.product_id) { x.textContent = pfKeepText(r); x.classList.toggle("is-low", pfKeep(r) < 0); }
+      });
+      if (f === "printify_url") [].forEach.call(document.querySelectorAll("[data-link]"), function (x) { if (x.getAttribute("data-link") === r.product_id) x.href = v; });
+    });
+  }
+  function pfAdd() {
+    var err = $("pf-err"), b = $("pf-save"), name = $("pf-name").value.trim(), url = $("pf-url").value.trim(), cost = cents($("pf-cost").value), price = cents($("pf-price").value), id = slug(name);
+    function stop(msg) { err.textContent = msg; b.disabled = false; }
+    if (!id) return stop("Give it a name with English letters.");
+    if (!PF_LINK.test(url)) return stop("Paste the product’s link. It has to start with https://printify.com/");
+    if (cost === undefined || price === undefined) return stop("Write prices like 20 or 20.50.");
+    err.textContent = "";
+    b.disabled = true;
+    var sort = st.pf.reduce(function (m, r) { return Math.max(m, r.sort); }, 0) + 10;
+    db(function (c) { return c.from("shop_products").insert({ id: id, name: name, price_cents: price, visible: false, sort: sort }).select("id").single(); }, stop).then(function (ok) {
+      if (!ok) return;
+      db(function (c) { return c.from("shop_printify").insert({ product_id: id, printify_url: url, cost_cents: cost }).select("product_id").single(); }, stop).then(function (done) {
+        if (done) { SS.toast("Product added."); if (st.tab === "printify") draw(); return; }
+        db(function (c) { return c.from("shop_products").delete().eq("id", id).select("id").single(); }, stop); // don't leave half a product behind
+      });
+    });
+  }
+  /** Printify buttons; returns true when it handled the click. */
+  function pfClick(act, b) {
+    if (act === "pf-csv") {
+      downloadCsv("salaamstreet-printify", ["Product", "Printify cost", "Your price", "You keep", "Margin %", "Buyer pays shipping", "Provider", "Provider note", "Stage", "Shown in shop", "Notes", "Printify link", "Costs checked"], pfList().map(function (r) {
+        return [r.name, dollars(r.cost_cents), dollars(r.price), pfKeep(r) == null ? "" : (pfKeep(r) / 100).toFixed(2), pfPct(r), dollars(r.ship), r.provider, r.provider_note, STAGES.filter(function (o) { return o[0] === r.stage; })[0][1], r.visible ? "yes" : "no", r.notes, r.printify_url, r.checked_on];
+      }));
+      return true;
+    }
+    if (act === "pf-show") {
+      var r = pfFind(b.getAttribute("data-id")), on = !r.visible;
+      if (on && !confirm("Show “" + r.name + "” in the shop? Everyone will see it.")) return true;
+      b.disabled = true;
+      db(function (c) { return c.from("shop_products").update({ visible: on }).eq("id", r.product_id).select("id").single(); }, function (m) { $("pf-out").textContent = m; }).then(function (ok) {
+        if (ok) { r.visible = on; $("pf-out").textContent = r.name + (on ? " is showing in the shop." : " is hidden from the shop."); }
+        pfRows();
+      });
+      return true;
+    }
+    return false;
+  }
+
   function reasonSelect(id, value) {
     return '<select class="input input-sm" id="' + id + '">' + REASONS.map(function (r) {
       return '<option value="' + r[0] + '"' + (r[0] === value ? " selected" : "") + ">" + esc(r[1]) + "</option>";
@@ -1221,7 +1368,7 @@
     }
     var act = b.getAttribute("data-act");
     if (act === "refresh") return draw();
-    if (shopClick(act, b)) return;
+    if (shopClick(act, b) || pfClick(act, b)) return;
     if (act === "filter") { st.q.filter = b.getAttribute("data-filter"); return drawUsers(); }
     if (act === "more") return drawUsers(true);
     if (act === "log-more") return drawLog(true);
@@ -1298,6 +1445,7 @@
       return;
     }
     if (f.id === "adm-shop-form") return saveShop();
+    if (f.id === "pf-add") return pfAdd();
     if (f.id === "adm-shop-beta") {
       var sout = $("adm-beta-out");
       sout.textContent = "Saving…";
@@ -1336,6 +1484,7 @@
   }
   function onPanelChange(e) {
     var t = e.target;
+    if (t.hasAttribute && t.hasAttribute("data-pf")) return pfChange(t);
     if (t.hasAttribute && t.hasAttribute("data-sel")) { st.sel[t.getAttribute("data-sel")] = t.checked; drawBulk(); return; }
     if (t.getAttribute && t.getAttribute("data-act") === "fin-off") {
       try { if (t.checked) localStorage.setItem("finals-stats-off", "1"); else localStorage.removeItem("finals-stats-off"); } catch (err) { /* private mode */ }
@@ -1367,5 +1516,5 @@
     start();
   };
   SS.adminLeave = function () { clearInterval(waitTimer); clearInterval(st.timer); var d = $("admin-dialog"); if (d && d.open) d.close(); };
-  VIEWS = { overview: drawOverview, analytics: drawAnalytics, finals: drawFinals, users: drawUsers, flags: drawFlags, appeals: drawAppeals, ai: drawAi, msa: drawMsa, banner: drawBanner, shop: drawShop, admins: drawAdmins, log: drawLog };
+  VIEWS = { overview: drawOverview, analytics: drawAnalytics, finals: drawFinals, users: drawUsers, flags: drawFlags, appeals: drawAppeals, ai: drawAi, msa: drawMsa, banner: drawBanner, shop: drawShop, printify: drawPrintify, admins: drawAdmins, log: drawLog };
 })();

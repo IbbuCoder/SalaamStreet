@@ -3592,3 +3592,46 @@ begin
     execute $p$create policy "shop images: admin deletes" on storage.objects for delete to authenticated using (bucket_id = 'shop-images' and (select public.shop_is_admin()))$p$;
 end;
 $$;
+
+-- What the buyer pays for standard US shipping on one item. Shown in the shop.
+alter table public.shop_products add column if not exists shipping_cents integer check (shipping_cents >= 0 and shipping_cents <= 1000000);
+
+-- Printify links, providers and costs (the Admin Panel's Printify tab).
+-- Admins only: shop visitors and other accounts can't read any of it.
+create table if not exists public.shop_printify (
+    product_id     text primary key references public.shop_products(id) on delete cascade on update cascade,
+    printify_url   text not null check (printify_url ~ '^https://printify\.com/[^[:space:]"<>]+$' and char_length(printify_url) <= 500),
+    provider       text not null default '' check (char_length(provider) <= 80),
+    provider_note  text not null default '' check (char_length(provider_note) <= 300),
+    cost_cents     integer check (cost_cents between 0 and 1000000),
+    shipping_cents integer check (shipping_cents between 0 and 1000000),
+    stage          text not null default 'idea' check (stage in ('idea', 'sample', 'ready', 'in_shop')),
+    notes          text not null default '' check (char_length(notes) <= 1000),
+    checked_on     date,
+    updated_at     timestamptz not null default now()
+);
+alter table public.shop_printify enable row level security;
+revoke all on public.shop_printify from anon, authenticated;
+grant select, insert, update, delete on public.shop_printify to authenticated;
+drop policy if exists "shop printify: admins only" on public.shop_printify;
+create policy "shop printify: admins only" on public.shop_printify for all to authenticated
+    using ((select public.shop_is_admin())) with check ((select public.shop_is_admin()));
+create or replace function public.shop_printify_audit()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+    if auth.uid() is null then return null; end if; -- the SQL editor
+    if tg_op = 'DELETE' then
+        perform public.admin_log(auth.uid(), 'printify_delete', null, old.product_id);
+    elsif tg_op = 'INSERT' then
+        perform public.admin_log(auth.uid(), 'printify_add', null, new.product_id);
+    elsif (to_jsonb(new) - 'updated_at') is distinct from (to_jsonb(old) - 'updated_at') then
+        perform public.admin_log(auth.uid(), 'printify_edit', null, new.product_id);
+    end if;
+    return null;
+end;
+$$;
+revoke all on function public.shop_printify_audit() from public, anon, authenticated;
+drop trigger if exists shop_printify_touch on public.shop_printify;
+create trigger shop_printify_touch before update on public.shop_printify for each row execute function public.shop_touch();
+drop trigger if exists shop_printify_audit on public.shop_printify;
+create trigger shop_printify_audit after insert or update or delete on public.shop_printify for each row execute function public.shop_printify_audit();
